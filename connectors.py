@@ -254,8 +254,9 @@ def sync_steam(uid, cr):
     key = cr["steam_key"]
     with httpx.Client(timeout=30) as client:
         sid = steam_id(client, key, cr["steam_id"])
+        # skip_unvetted_apps=0: without it Steam leaves out some small free games (e.g. 100 hidden frogs)
         r = steam_get(client, key, "IPlayerService/GetOwnedGames/v1/", steamid=sid, include_appinfo=1,
-                      include_played_free_games=1)
+                      include_played_free_games=1, skip_unvetted_apps=0)
         r.raise_for_status()
         owned = r.json().get("response", {}).get("games")
         if owned is None:
