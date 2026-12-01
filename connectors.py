@@ -178,6 +178,49 @@ def update_light(uid, source, ext_id, **fields):
                     (*fields.values(), now(), uid, source, ext_id))
 
 
+# --- library: every copy of a game in a platform's library, played or not (the "do I own it?" search) ---------
+
+class LibraryError(Exception):
+    """A library step that cannot continue; the message is safe to log (no URLs)."""
+
+
+def lib_put(uid, source, items):
+    """Insert/update copies: [{ext_id, title, platform, image_url, access}]."""
+    rows = [(uid, source, str(i["ext_id"]), i["title"], i["platform"], i.get("image_url"), i.get("access", "owned"),
+             i.get("hours"), i.get("last_played"), now()) for i in items if i.get("ext_id") and i.get("title")]
+    with db() as con:
+        con.executemany(
+            "INSERT INTO library (user_id, source, ext_id, title, platform, image_url, access, hours, last_played,"
+            " updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id, source, ext_id) DO UPDATE SET"
+            " title=excluded.title, platform=excluded.platform, image_url=COALESCE(excluded.image_url, image_url),"
+            " access=excluded.access, hours=COALESCE(excluded.hours, hours),"
+            " last_played=COALESCE(excluded.last_played, last_played), updated_at=excluded.updated_at", rows)
+
+
+def lib_prune(uid, source, keep):
+    """Forget the copies that are no longer in the platform's library."""
+    keep = {str(k) for k in keep}
+    with db() as con:
+        gone = [(uid, source, r["ext_id"]) for r in
+                con.execute("SELECT ext_id FROM library WHERE user_id=? AND source=?", (uid, source))
+                if r["ext_id"] not in keep]
+        con.executemany("DELETE FROM library WHERE user_id=? AND source=? AND ext_id=?", gone)
+
+
+def lib_set(uid, source, items, keep=None):
+    lib_put(uid, source, items)
+    lib_prune(uid, source, keep if keep is not None else [i["ext_id"] for i in items])
+
+
+def library_step(uid, source, fn):
+    """The library part of a sync is best effort: whatever goes wrong here never breaks the sync itself."""
+    try:
+        fn()
+    except Exception as e:   # not the exception text: HTTP errors carry the URL
+        log.warning("%s library for user %s skipped: %s", source, uid,
+                    e if isinstance(e, LibraryError) else type(e).__name__)
+
+
 SUBTITLE_RE = re.compile(r"\s*(:|&|\s[-\u2013\u2014]\s|\(|\u2122|\u00ae)")
 
 
@@ -250,6 +293,15 @@ def steam_id(client, key, sid) -> str:
     return r["steamid"]
 
 
+def steam_library(uid, owned):
+    lib_set(uid, "steam", [
+        {"ext_id": g["appid"], "title": g.get("name"), "platform": "Steam",
+         "image_url": f"https://cdn.cloudflare.steamstatic.com/steam/apps/{g['appid']}/library_600x900.jpg",
+         "hours": round(g["playtime_forever"] / 60, 1) if g.get("playtime_forever") else None,
+         "last_played": day(g.get("rtime_last_played")) if g.get("playtime_forever") else None}
+        for g in owned], keep=[g["appid"] for g in owned])
+
+
 def sync_steam(uid, cr):
     key = cr["steam_key"]
     with httpx.Client(timeout=30) as client:
@@ -261,6 +313,7 @@ def sync_steam(uid, cr):
         owned = r.json().get("response", {}).get("games")
         if owned is None:
             raise SyncError("steam_private")
+        library_step(uid, "steam", lambda: steam_library(uid, owned))
         have = known(uid, "steam")
         fetched = 0
         for g in owned:
@@ -422,6 +475,46 @@ def save_psn_token(uid, npsso, psn):
         os.replace(tmp, path)
 
 
+PSN_PURCHASED = ("https://web.np.playstation.com/api/graphql/v1/op",
+                 "2c045408b0a4d0264bb5a3edfed4efd49fb4749cf8d216be9043768adff905e2")
+
+
+def psn_purchased(psn, active: bool) -> list[dict]:
+    out, start = [], 0
+    while True:
+        var = {"isActive": active, "platform": ["ps3", "ps4", "ps5"], "size": 200, "start": start,
+               "sortBy": "ACTIVE_DATE", "sortDirection": "desc", "subscriptionService": "NONE"}   # NONE = no filter
+        r = psn.authenticator.get(url=PSN_PURCHASED[0], headers={"Content-Type": "application/json", "Accept": "application/json",
+                                  "Origin": "https://www.playstation.com", "Accept-Language": "en-US"},
+                                  params={"operationName": "getPurchasedGameList", "variables": json.dumps(var),
+                                          "extensions": json.dumps({"persistedQuery": {"version": 1, "sha256Hash": PSN_PURCHASED[1]}})})
+        games = (((r.json().get("data") or {}).get("purchasedTitlesRetrieve") or {}).get("games")) or []
+        out += games
+        if len(games) < 200 or start >= 4000:
+            return out
+        start += 200
+
+
+def psn_library(uid, psn):
+    """Purchased games, with whether they come from PS Plus (subscriptionService) and whether the access is still
+    active (isActive): "expired" = a PS Plus game after the subscription ended."""
+    active, inactive = psn_purchased(psn, True), psn_purchased(psn, False)
+    if not active:
+        raise LibraryError("empty purchased list (the PlayStation query may have changed): library left as it was")
+    items, seen = [], set()
+    for is_active, games in ((True, active), (False, inactive)):
+        for g in games:
+            ent = g.get("entitlementId")
+            if not ent or ent in seen or not g.get("name"):
+                continue
+            seen.add(ent)
+            plus = g.get("subscriptionService") == "PS_PLUS"
+            items.append({"ext_id": ent, "title": g["name"], "platform": PSN_LABEL.get(g.get("platform"), g.get("platform") or "PS"),
+                          "image_url": (g.get("image") or {}).get("url"),
+                          "access": ("subscription" if plus else "owned") if is_active else ("expired" if plus else "inactive")})
+    lib_set(uid, "psn", items)
+
+
 def sync_psn(uid, cr):
     from psnawp_api.core.psnawp_exceptions import PSNAWPAuthenticationError, PSNAWPTooManyRequestsError
     from psnawp_api.models.trophies.trophy_constants import TrophyType
@@ -429,6 +522,7 @@ def sync_psn(uid, cr):
         npsso = cr["psn_npsso"]
         psn = psn_client(uid, npsso)
         me = psn.me()
+        library_step(uid, "psn", lambda: psn_library(uid, psn))
         # play time (PS4/PS5 only), matched by title
         stats = {}
         for s in me.title_stats():
@@ -586,6 +680,15 @@ def gog_link(uid, pasted: str):
     set_cred(uid, "gog_token", json.dumps({"refresh_token": t["refresh_token"], "user_id": t.get("user_id")}))
 
 
+def gog_library(uid, owned, info):
+    items = []
+    for pid, p in info.items():
+        im = (p.get("images") or {}).get("logo2x") or (p.get("images") or {}).get("icon")
+        items.append({"ext_id": pid, "title": p.get("title"), "platform": "GOG",
+                      "image_url": ("https:" + im) if im and im.startswith("//") else im})
+    lib_set(uid, "gog", items, keep=owned)   # a failed products request must not make copies disappear
+
+
 def sync_gog(uid, cr):
     t = gog_token({"grant_type": "refresh_token", "refresh_token": token_of(cr, "gog_token").get("refresh_token", "")})
     set_cred(uid, "gog_token", json.dumps({"refresh_token": t["refresh_token"], "user_id": t.get("user_id")}))
@@ -597,6 +700,7 @@ def sync_gog(uid, cr):
             r = client.get("https://api.gog.com/products", params={"ids": ",".join(map(str, owned[i:i + 50]))})
             if r.status_code == 200:
                 info.update({p["id"]: p for p in r.json() if p.get("game_type", "game") == "game"})
+        library_step(uid, "gog", lambda: gog_library(uid, owned, info))
         fetched = 0
         for pid, p in info.items():
             r = client.get(f"https://gameplay.gog.com/clients/{pid}/users/{t['user_id']}/achievements")
@@ -671,6 +775,39 @@ def epic_gql(client, query, **variables):
     return r.json().get("data") or {} if r.status_code == 200 else {}
 
 
+def epic_library(uid, client, records):
+    """Titles of the whole Epic library. The catalogue lookup (one request per game) only runs for copies not seen
+    before; DLC and tools are remembered as "dlc" so they are not looked up again."""
+    ids = [r["catalogItemId"] for r in records if r.get("catalogItemId")]
+    with db() as con:
+        seen = {r["ext_id"] for r in con.execute("SELECT ext_id FROM library WHERE user_id=? AND source='epic'", (uid,))}
+    batch = []
+    try:
+        for rec in records:
+            ns, item = rec.get("namespace"), rec.get("catalogItemId")
+            if not item or item in seen:
+                continue
+            c = client.get(f"https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace/{ns}"
+                           "/bulk/items", params={"id": item, "includeDLCDetails": "false", "country": "US", "locale": "en-US"})
+            if c.status_code == 429:
+                raise LibraryError("Epic catalogue rate limit, the rest comes with the next sync")
+            if c.status_code != 200:
+                continue
+            meta = (c.json() or {}).get(item, {})
+            paths = {x.get("path") for x in meta.get("categories", [])}
+            is_game = not meta.get("mainGameItem") and "addons" not in paths and (not paths or "games" in paths)
+            img = next((i["url"] for i in meta.get("keyImages", []) if i.get("type") in ("DieselGameBoxTall", "DieselGameBox")), None)
+            batch.append({"ext_id": item, "title": meta.get("title") or rec.get("appName"), "platform": "Epic",
+                          "image_url": img, "access": "owned" if is_game else "dlc"})
+            time.sleep(0.2)
+            if len(batch) >= 25:   # saved as it goes: an interruption keeps what was found
+                lib_put(uid, "epic", batch)
+                batch = []
+    finally:
+        lib_put(uid, "epic", batch)
+    lib_prune(uid, "epic", ids)
+
+
 def sync_epic(uid, cr):
     t = epic_keepalive(uid)
     acc = t["account_id"]
@@ -685,6 +822,7 @@ def sync_epic(uid, cr):
             cursor = (j.get("responseMetadata") or {}).get("nextCursor")
             if not cursor:
                 break
+        library_step(uid, "epic", lambda: epic_library(uid, client, records))
         played = {}   # appName -> seconds
         r = client.get(f"{EPIC_LIBRARY}/playtime/account/{acc}/all")
         if r.status_code == 200:
@@ -1042,6 +1180,11 @@ def ubi_minutes(cards) -> float | None:
         return None
 
 
+def ubi_library(uid, names, covers):
+    lib_set(uid, "ubisoft", [{"ext_id": sp, "title": n, "platform": "Ubisoft", "image_url": covers.get(sp)}
+                             for sp, n in names.items() if sp and n], keep=[sp for sp in names if sp])
+
+
 def sync_ubisoft(uid, cr):
     """Games played (first/last played), names from the owned games and the application catalogue, play time from
     the stats card when the game publishes one."""
@@ -1064,6 +1207,7 @@ def sync_ubisoft(uid, cr):
                 names[g.get("spaceId")] = g.get("name")
                 covers[g.get("spaceId")] = g.get("coverUrl")
                 owned += 1
+            library_step(uid, "ubisoft", lambda: ubi_library(uid, names, covers))
         spaces = [g["spaceId"] for g in played if g.get("spaceId")]
         for i in range(0, len(spaces), 50):   # catalogue names for games played but not owned (Ubisoft+, consoles)
             r = client.get("https://api-ubiservices.ubi.com/v2/applications", params={"spaceIds": ",".join(spaces[i:i + 50])})

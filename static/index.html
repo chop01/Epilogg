@@ -93,6 +93,15 @@
   .src .msg { color: var(--muted); }
   .src .err { color: var(--bad); }
   .src .part { color: var(--mid); }
+  .gsearch { width: 250px; max-width: 100%; }
+  .libnote { padding: 10px 24px 0; color: var(--muted); font-size: 13px; }
+  .libnote:empty { display: none; }
+  .cand.lib[data-gid] { cursor: pointer; }
+  .cand.lib[data-gid]:hover { border-color: var(--accent); }
+  .cand .st.done { color: var(--good); }
+  .cand .st.on { color: var(--accent); }
+  .cand .st.off { color: var(--muted); }
+  .cand .acc { margin-left: 8px; font-size: 12px; color: var(--mid); }
   .clist { padding: 8px 24px 40px; display: flex; flex-direction: column; gap: 8px; }
   .cand { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
   .cand img, .cand .ph { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: var(--panel2); }
@@ -195,7 +204,9 @@
   @media (max-width: 640px) {
     body { font-size: 14px; }
     input, select, textarea { font-size: 16px; }   /* below 16px iOS zooms in on focus */
-    header { padding: 12px 14px 6px; gap: 8px; flex-wrap: nowrap; }
+    header { padding: 12px 14px 6px; gap: 8px; flex-wrap: wrap; }
+    .gsearch { order: 9; flex: 1 1 100%; width: auto; }
+    .libnote { padding: 8px 14px 0; }
     h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     h1 img { width: 26px; height: 26px; }
     header button { padding: 6px 10px; }
@@ -271,6 +282,7 @@
 <div id="appView" hidden>
 <header>
   <h1><img src="/static/icon.svg" alt="">Epilogg</h1>
+  <input type="search" id="gq" class="gsearch" data-i18n-ph="lib_search" autocomplete="off" maxlength="80">
   <button id="btnCovers" data-i18n-title="covers_title"><span class="lbl-long" data-i18n="covers_btn"></span><span class="lbl-short">🖼</span></button>
   <button class="primary" id="btnAdd" data-i18n-title="add_title">+<span class="lbl-long" data-i18n="add_btn"></span></button>
   <button id="btnSettings" data-i18n-title="settings">⚙</button>
@@ -349,6 +361,11 @@
   </section>
   <div class="clist" id="clist"></div>
   <div class="empty" id="cempty" hidden data-i18n="nothing"></div>
+</div>
+
+<div id="libView" hidden>
+  <div class="libnote" id="libNote"></div>
+  <div class="clist" id="libList"></div>
 </div>
 
 <div id="setView" hidden>
@@ -527,6 +544,11 @@ const I18N = {
     tab_log: 'Completed', tab_notdone: 'Not completed', tab_review: 'Stats', tab_platforms: 'Platforms',
     nc_hint: 'Games from your platforms that you marked as not completed. "Restore" puts one back among those to review.',
     completed: 'completed', avg_rating: 'average rating', in_year: 'in {y}', years_title: 'Click a year to filter',
+    lib_search: 'Search your libraries…', lib_done: 'Completed', lib_started: 'Started', lib_not_started: 'Never started',
+    lib_logged_on: 'in your log on {p}', lib_sub: 'PS Plus', lib_exp: 'PS Plus ended', lib_inactive: 'not active',
+    lib_count: '{n} results.', lib_more: 'Showing the first {n}: type more of the title.', lib_none: 'Nothing called “{q}” in the libraries I can read.',
+    lib_pending: '{l}: library not downloaded yet, results may be incomplete (first sync in progress).',
+    lib_partial: '{l}: only games you have already played are known, so a game you own there but never started will not show up.',
     search: 'Search title…', all_years: 'All years', all_platforms: 'All platforms', all_ratings: 'All ratings',
     r9: '9 and up', r8: '8 and up', r7: '7 and up', r6: '6 and up', rlow: 'Below 6', rnone: 'Not rated',
     sort_date: 'Most recent', sort_rating: 'Rating', sort_title: 'Title', sort_hours: 'Hours played',
@@ -628,6 +650,11 @@ const I18N = {
     tab_log: 'Completati', tab_notdone: 'Non completati', tab_review: 'Statistiche', tab_platforms: 'Piattaforme',
     nc_hint: 'I giochi delle piattaforme che hai segnato come non completati. "Ripristina" lo rimette tra quelli da valutare.',
     completed: 'completati', avg_rating: 'voto medio', in_year: 'nel {y}', years_title: 'Clic su un anno per filtrare',
+    lib_search: 'Cerca nelle tue librerie…', lib_done: 'Completato', lib_started: 'Avviato', lib_not_started: 'Mai avviato',
+    lib_logged_on: 'nel registro su {p}', lib_sub: 'PS Plus', lib_exp: 'PS Plus scaduto', lib_inactive: 'non attivo',
+    lib_count: '{n} risultati.', lib_more: 'Mostro i primi {n}: scrivi più parole del titolo.', lib_none: 'Nessun gioco chiamato “{q}” nelle librerie che riesco a leggere.',
+    lib_pending: '{l}: libreria non ancora scaricata, i risultati possono essere incompleti (prima sincronizzazione in corso).',
+    lib_partial: '{l}: si conoscono solo i giochi già avviati, quindi un gioco posseduto lì ma mai avviato non compare.',
     search: 'Cerca titolo…', all_years: 'Tutti gli anni', all_platforms: 'Tutte le piattaforme', all_ratings: 'Tutti i voti',
     r9: 'Da 9 in su', r8: 'Da 8 in su', r7: 'Da 7 in su', r6: 'Da 6 in su', rlow: 'Sotto il 6', rnone: 'Senza voto',
     sort_date: 'Più recenti', sort_rating: 'Voto', sort_title: 'Titolo', sort_hours: 'Ore giocate',
@@ -1051,8 +1078,10 @@ $('#tabNc').onclick = () => showTab('nc');
 $('#tabCand').onclick = () => showTab('cand');
 function showTab(x) {
   tab = x;
-  ['reg', 'nc', 'rv', 'cand', 'set'].forEach(k => {
-    if (k !== 'set') $('#tab' + {reg: 'Reg', nc: 'Nc', rv: 'Rv', cand: 'Cand'}[k]).classList.toggle('on', k === x);
+  if (x !== 'lib') $('#gq').value = '';
+  ['reg', 'nc', 'rv', 'cand', 'set', 'lib'].forEach(k => {
+    if (k !== 'set' && k !== 'lib') $('#tab' + {reg: 'Reg', nc: 'Nc', rv: 'Rv', cand: 'Cand'}[k]).classList.toggle('on', k === x);
+    else if (k === 'lib' && x === 'lib') $$('.tabs button').forEach(b => b.classList.remove('on'));
     $('#' + k + 'View').hidden = k !== x;
   });
   $('#btnSettings').classList.toggle('on', x === 'set');
@@ -1063,6 +1092,48 @@ function showTab(x) {
   if (x === 'rv') renderReview();
   if (x === 'nc') loadNc();
 }
+
+// --- library search: do I already have this game, and where? ----------------------------------------------------
+let tabBefore = 'reg', libTimer = null, libSeq = 0;
+function libRow(r) {
+  const img = r.cover ? `/covers/${encodeURIComponent(r.cover)}` : r.image_url;
+  const logged = r.elsewhere && r.game_platform ? ` · ${t('lib_logged_on', {p: esc(r.game_platform)})}` : '';
+  const state = r.state === 'completed'
+    ? `<span class="st done">✓ ${t('lib_done')}${r.completed_on ? ' · ' + fmtDate(r.completed_on) : ''}${logged}</span>`
+    : r.state === 'started'
+      ? `<span class="st on">▶ ${t('lib_started')}${r.hours != null ? ' · ' + fmtHours(r.hours) : ''}${r.last_played ? t('last_played', {d: fmtDate(r.last_played)}) : ''}</span>`
+      : `<span class="st off">○ ${t('lib_not_started')}</span>`;
+  const acc = {subscription: 'lib_sub', expired: 'lib_exp', inactive: 'lib_inactive'}[r.access];
+  return `<div class="cand lib" ${r.game_id && !r.elsewhere ? `data-gid="${r.game_id}"` : ''}>
+    ${img ? `<img loading="lazy" src="${esc(img)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))">` : '<span class="ph"></span>'}
+    <div><div class="t">${esc(r.title)}</div>
+      <div class="s"><span class="badge">${ico(platIcon(r.platform))}${esc(r.platform)}</span>${acc ? `<span class="acc">${t(acc)}</span>` : ''}</div>
+      <div class="sig">${state}</div></div></div>`;
+}
+async function libSearch(q) {
+  const seq = ++libSeq;
+  const j = await api('/api/library?q=' + encodeURIComponent(q)).catch(() => null);
+  if (!j || seq !== libSeq || $('#gq').value.trim() !== q) return;   // a newer search is already running
+  if (tab !== 'lib') { tabBefore = tab; showTab('lib'); $('#gq').value = q; }
+  const names = l => l.map(s => SRC[s] || s).join(', ');
+  $('#libNote').innerHTML = [
+    j.total ? t('lib_count', {n: j.total}) + (j.total > j.results.length ? ' ' + t('lib_more', {n: j.results.length}) : '') : t('lib_none', {q: esc(q)}),
+    j.pending.length ? t('lib_pending', {l: names(j.pending)}) : '',
+    j.partial.length ? t('lib_partial', {l: names(j.partial)}) : ''].filter(Boolean).join('<br>');
+  $('#libList').innerHTML = j.results.map(libRow).join('');
+}
+$('#gq').addEventListener('input', () => {
+  clearTimeout(libTimer);
+  const q = $('#gq').value.trim();
+  if (q.length < 2) { if (tab === 'lib') showTab(tabBefore); return; }
+  libTimer = setTimeout(() => libSearch(q), 250);
+});
+$('#gq').addEventListener('keydown', e => { if (e.key === 'Escape' && tab === 'lib') showTab(tabBefore); });
+$('#libList').addEventListener('click', e => {   // a finished game opens like in the log
+  const c = e.target.closest('[data-gid]');
+  const g = c && games.find(x => x.id === Number(c.dataset.gid));
+  if (g) openDialog(g);
+});
 
 // --- year in review --------------------------------------------------------------
 let rvYear = null;   // null = the latest year with games; 'all' = all time

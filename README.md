@@ -19,6 +19,8 @@ your log automatically.
   - platforms and the rating distribution;
   - your top-rated games;
   - highlights (longest, quickest, first and last finished, oldest and newest release)
+- **Library search**: the box at the top answers "do I already have this game, and where?" across your platforms,
+  with whether each copy was started or completed (see [Library search](#library-search))
 - Multi-user: each user has their own log and platform accounts, and an admin creates the users
 - English and Italian interface
 - Read-only API token for dashboards (e.g. a [Homepage](https://gethomepage.dev) widget)
@@ -84,6 +86,22 @@ The platforms record unlocks, not "completed". For each game Epilogg looks, in t
 
 The date it proposes is the unlock date. Games whose title matches one already in your log are linked
 to it, and lend it their hours and achievements.
+
+## Library search
+
+The search box in the header looks through every game the platforms list in your library, played or not, and
+through your log. One result per copy: a game on Steam and on PS5 shows twice. Each result says the platform,
+whether the copy is yours, comes from a subscription (PS Plus) or the subscription ended, and whether you
+started or completed it. Clicking a completed game opens it.
+
+| Platform | Whole library (never started games too) | Subscription |
+|---|---|---|
+| Steam, Epic, GOG, Ubisoft Connect | yes | no flag available |
+| PlayStation | yes (PS4 and PS5, with an unofficial query of the PlayStation web store) | PS Plus / ended |
+| Xbox, Nintendo, RetroAchievements | no: only the games you have played | no |
+
+For the platforms in the last row a game you own but never started does not show up, and the page says so.
+Games in your log that are on none of your platforms (a cartridge, an old PC) are found too.
 
 ## Import and export
 

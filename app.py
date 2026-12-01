@@ -695,6 +695,89 @@ def list_candidates(request: Request, status: str = "new"):
     return [row(r) for r in rows]
 
 
+# --- library search: "do I already have this game, and where?" ----------------------------------------------------
+
+LIBRARY_SOURCES = ("steam", "epic", "gog", "ubisoft", "psn")   # the others (Xbox, Nintendo, RetroAchievements) only know played games
+
+
+@app.get("/api/library")
+def library_search(request: Request, q: str = ""):
+    """One result per copy: platform, how it was obtained, and whether it was started or completed.
+    Played games from platforms without a library list (and games only in the log) are included too."""
+    u = uid(request)
+    words = norm(q).split()
+    if not words:
+        return {"results": [], "total": 0, "partial": [], "pending": []}
+    hit = lambda title: bool(title) and all(w in norm(title) for w in words)
+    conf = connectors.configured(u)
+    with db() as con:
+        lib = [dict(r) for r in con.execute("SELECT * FROM library WHERE user_id=? AND access != 'dlc'", (u,))
+               if conf.get(r["source"])]
+        cands = [dict(r) for r in con.execute("SELECT * FROM candidates WHERE user_id=?", (u,))]
+        games = {r["id"]: dict(r) for r in con.execute(
+            "SELECT id, title, platform, completed_on, rating, cover, igdb_name FROM games WHERE user_id=?", (u,))}
+        have_lib = {r["source"] for r in con.execute("SELECT DISTINCT source FROM library WHERE user_id=?", (u,))}
+    by_id = {(c["source"], c["ext_id"]): c for c in cands}
+    by_title = {}
+    for c in cands:
+        by_title.setdefault((c["source"], norm(c["title"])), []).append(c)
+    game_by_title = {}
+    for g in games.values():
+        for t in (g["title"], g["igdb_name"]):
+            if t:
+                game_by_title.setdefault(norm(t), g)
+    shown_games, used, results = set(), set(), []
+
+    def result(**r):
+        g = r.pop("game", None)
+        c = r.pop("cand", None)
+        started = bool(c) or bool(r.get("hours")) or bool(r.get("last_played"))
+        r.update({"state": "completed" if g else "started" if started else "not_started",
+                  "game_id": g["id"] if g else None, "completed_on": g["completed_on"] if g else None,
+                  "rating": g["rating"] if g else None, "cover": g["cover"] if g else None,
+                  "game_platform": g["platform"] if g else None,
+                  "elsewhere": bool(g) and r.get("elsewhere", False)})
+        if g:
+            shown_games.add(g["id"])
+        results.append(r)
+
+    for l in lib:
+        if not hit(l["title"]):
+            continue
+        c = by_id.get((l["source"], l["ext_id"]))
+        if not c:
+            same = by_title.get((l["source"], norm(l["title"]))) or []
+            if l["source"] == "psn":   # PS4 and PS5 copies are different games for trophies and play time
+                same = [x for x in same if x["platform"].lower() == l["platform"].lower()]
+            c = same[0] if same else None
+        g, elsewhere = (games.get(c["game_id"]) if c and c["game_id"] else None), False
+        if not g and (g := game_by_title.get(norm(l["title"]))):
+            elsewhere = True   # the same title is in the log, maybe finished on another platform
+        if c:
+            used.add(c["id"])
+        result(title=l["title"], platform=l["platform"], source=l["source"], access=l["access"],
+               image_url=l["image_url"] or (c or {}).get("image_url"), hours=(c or {}).get("hours") or l["hours"],
+               last_played=(c or {}).get("last_played") or l["last_played"], game=g, cand=c, elsewhere=elsewhere)
+    for c in cands:   # played, but with no copy in a library list (Xbox, Nintendo, RetroAchievements, removed games)
+        if c["id"] in used or not hit(c["title"]) or not conf.get(c["source"]):
+            continue
+        result(title=c["title"], platform=c["platform"], source=c["source"], access=None, image_url=c["image_url"],
+               hours=c["hours"], last_played=c["last_played"], game=games.get(c["game_id"]) if c["game_id"] else None, cand=c)
+    for g in games.values():   # in the log but on no platform we know (a cartridge, an old PC, the Excel import)
+        if g["id"] not in shown_games and (hit(g["title"]) or hit(g["igdb_name"])):
+            result(title=g["title"], platform=g["platform"], source=None, access=None, image_url=None, hours=None,
+                   last_played=None, game=g)
+    q_norm = " ".join(words)
+    rank = lambda r: (0 if norm(r["title"]) == q_norm else 1 if norm(r["title"]).startswith(q_norm) else 2,
+                      norm(r["title"]), r["platform"])
+    results.sort(key=rank)
+    return {"results": results[:80], "total": len(results),
+            # played games only: the platform has no library list
+            "partial": [s for s, ok in conf.items() if ok and s not in LIBRARY_SOURCES],
+            # linked, but the library has not been downloaded yet (first sync still to come)
+            "pending": [s for s in LIBRARY_SOURCES if conf.get(s) and s not in have_lib]}
+
+
 @app.post("/api/candidates/{cid}/confirm")
 def confirm_candidate(cid: int, g: GameIn, request: Request):
     u = uid(request)

@@ -105,6 +105,22 @@ CREATE TABLE IF NOT EXISTS sync_state (
     alerted  TEXT,                  -- problem already notified on Telegram: error | stale | NULL
     PRIMARY KEY (user_id, source)
 );
+
+-- Every copy of a game in a platform's library, played or not: the search "do I already own it, and where".
+-- Filled by the syncs (steam, epic, gog, ubisoft, psn); the played ones also have a row in candidates.
+CREATE TABLE IF NOT EXISTS library (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source     TEXT NOT NULL,
+    ext_id     TEXT NOT NULL,       -- same id as the candidate of that source where there is one
+    title      TEXT NOT NULL,
+    platform   TEXT NOT NULL,       -- Steam, Epic, GOG, Ubisoft, PS4, PS5
+    image_url  TEXT,
+    access     TEXT NOT NULL DEFAULT 'owned',   -- owned | subscription (PS Plus) | expired | inactive | dlc (hidden)
+    hours      REAL,                -- only where the library list has it (Steam): played or not, even for a few minutes
+    last_played TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, source, ext_id)
+);
 """
 
 MIGRATIONS = {"games": (("match_score", "REAL"), ("match_manual", "INTEGER NOT NULL DEFAULT 0"), ("hours", "REAL"),
