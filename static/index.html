@@ -93,7 +93,9 @@
   .src .msg { color: var(--muted); }
   .src .err { color: var(--bad); }
   .src .part { color: var(--mid); }
-  .gsearch { width: 250px; max-width: 100%; }
+  /* typing in the search box of the log looks through the whole library: the results take the place of the grid */
+  #regView.searching #grid, #regView.searching #empty { display: none; }
+  #regView.searching .filters > :not(#q) { display: none; }
   .libnote { padding: 10px 24px 0; color: var(--muted); font-size: 13px; }
   .libnote:empty { display: none; }
   .cand.lib[data-gid] { cursor: pointer; }
@@ -204,8 +206,7 @@
   @media (max-width: 640px) {
     body { font-size: 14px; }
     input, select, textarea { font-size: 16px; }   /* below 16px iOS zooms in on focus */
-    header { padding: 12px 14px 6px; gap: 8px; flex-wrap: wrap; }
-    .gsearch { order: 9; flex: 1 1 100%; width: auto; }
+    header { padding: 12px 14px 6px; gap: 8px; flex-wrap: nowrap; }
     .libnote { padding: 8px 14px 0; }
     h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     h1 img { width: 26px; height: 26px; }
@@ -282,7 +283,6 @@
 <div id="appView" hidden>
 <header>
   <h1><img src="/static/icon.svg" alt="">Epilogg</h1>
-  <input type="search" id="gq" class="gsearch" data-i18n-ph="lib_search" autocomplete="off" maxlength="80">
   <button id="btnCovers" data-i18n-title="covers_title"><span class="lbl-long" data-i18n="covers_btn"></span><span class="lbl-short">🖼</span></button>
   <button class="primary" id="btnAdd" data-i18n-title="add_title">+<span class="lbl-long" data-i18n="add_btn"></span></button>
   <button id="btnSettings" data-i18n-title="settings">⚙</button>
@@ -304,7 +304,7 @@
 </section>
 
 <section class="filters">
-  <input type="search" id="q" data-i18n-ph="search">
+  <input type="search" id="q" data-i18n-ph="lib_search" autocomplete="off" maxlength="80">
   <select id="fYear"><option value="" data-i18n="all_years"></option></select>
   <select id="fPlat"><option value="" data-i18n="all_platforms"></option></select>
   <select id="fVoto">
@@ -326,6 +326,8 @@
     <input type="checkbox" id="fCheck"> <span data-i18n="check"></span> <span id="nCheck"></span></label>
 </section>
 
+<div class="libnote" id="libNote" hidden></div>
+<div class="clist" id="libList" hidden></div>
 <main class="grid" id="grid"></main>
 <div class="empty" id="empty" hidden data-i18n="no_games"></div>
 </div>
@@ -361,11 +363,6 @@
   </section>
   <div class="clist" id="clist"></div>
   <div class="empty" id="cempty" hidden data-i18n="nothing"></div>
-</div>
-
-<div id="libView" hidden>
-  <div class="libnote" id="libNote"></div>
-  <div class="clist" id="libList"></div>
 </div>
 
 <div id="setView" hidden>
@@ -544,7 +541,7 @@ const I18N = {
     tab_log: 'Completed', tab_notdone: 'Not completed', tab_review: 'Stats', tab_platforms: 'Platforms',
     nc_hint: 'Games from your platforms that you marked as not completed. "Restore" puts one back among those to review.',
     completed: 'completed', avg_rating: 'average rating', in_year: 'in {y}', years_title: 'Click a year to filter',
-    lib_search: 'Search your libraries…', lib_done: 'Completed', lib_started: 'Started', lib_not_started: 'Never started',
+    lib_search: 'Search your games and libraries…', lib_done: 'Completed', lib_started: 'Started', lib_not_started: 'Never started',
     lib_logged_on: 'in your log on {p}', lib_sub: 'PS Plus', lib_exp: 'PS Plus ended', lib_inactive: 'not active',
     lib_count: '{n} results.', lib_more: 'Showing the first {n}: type more of the title.', lib_none: 'Nothing called “{q}” in the libraries I can read.',
     lib_pending: '{l}: library not downloaded yet, results may be incomplete (first sync in progress).',
@@ -650,7 +647,7 @@ const I18N = {
     tab_log: 'Completati', tab_notdone: 'Non completati', tab_review: 'Statistiche', tab_platforms: 'Piattaforme',
     nc_hint: 'I giochi delle piattaforme che hai segnato come non completati. "Ripristina" lo rimette tra quelli da valutare.',
     completed: 'completati', avg_rating: 'voto medio', in_year: 'nel {y}', years_title: 'Clic su un anno per filtrare',
-    lib_search: 'Cerca nelle tue librerie…', lib_done: 'Completato', lib_started: 'Avviato', lib_not_started: 'Mai avviato',
+    lib_search: 'Cerca nei tuoi giochi e nelle librerie…', lib_done: 'Completato', lib_started: 'Avviato', lib_not_started: 'Mai avviato',
     lib_logged_on: 'nel registro su {p}', lib_sub: 'PS Plus', lib_exp: 'PS Plus scaduto', lib_inactive: 'non attivo',
     lib_count: '{n} risultati.', lib_more: 'Mostro i primi {n}: scrivi più parole del titolo.', lib_none: 'Nessun gioco chiamato “{q}” nelle librerie che riesco a leggere.',
     lib_pending: '{l}: libreria non ancora scaricata, i risultati possono essere incompleti (prima sincronizzazione in corso).',
@@ -870,6 +867,7 @@ async function load() {
   keep($('#fPlat'), plats);
   $('#platList').innerHTML = plats.map(p => `<option value="${esc(p)}">`).join('');
   render();
+  if (libOn) libSearch($('#q').value.trim());
   if (tab === 'rv') renderReview();
 }
 
@@ -1078,10 +1076,8 @@ $('#tabNc').onclick = () => showTab('nc');
 $('#tabCand').onclick = () => showTab('cand');
 function showTab(x) {
   tab = x;
-  if (x !== 'lib') $('#gq').value = '';
-  ['reg', 'nc', 'rv', 'cand', 'set', 'lib'].forEach(k => {
-    if (k !== 'set' && k !== 'lib') $('#tab' + {reg: 'Reg', nc: 'Nc', rv: 'Rv', cand: 'Cand'}[k]).classList.toggle('on', k === x);
-    else if (k === 'lib' && x === 'lib') $$('.tabs button').forEach(b => b.classList.remove('on'));
+  ['reg', 'nc', 'rv', 'cand', 'set'].forEach(k => {
+    if (k !== 'set') $('#tab' + {reg: 'Reg', nc: 'Nc', rv: 'Rv', cand: 'Cand'}[k]).classList.toggle('on', k === x);
     $('#' + k + 'View').hidden = k !== x;
   });
   $('#btnSettings').classList.toggle('on', x === 'set');
@@ -1094,7 +1090,12 @@ function showTab(x) {
 }
 
 // --- library search: do I already have this game, and where? ----------------------------------------------------
-let tabBefore = 'reg', libTimer = null, libSeq = 0;
+let libTimer = null, libSeq = 0, libOn = false;
+function libMode(on) {
+  libOn = on;
+  $('#regView').classList.toggle('searching', on);
+  $('#libNote').hidden = $('#libList').hidden = !on;
+}
 function libRow(r) {
   const img = r.cover ? `/covers/${encodeURIComponent(r.cover)}` : r.image_url;
   const logged = r.elsewhere && r.game_platform ? ` · ${t('lib_logged_on', {p: esc(r.game_platform)})}` : '';
@@ -1113,8 +1114,8 @@ function libRow(r) {
 async function libSearch(q) {
   const seq = ++libSeq;
   const j = await api('/api/library?q=' + encodeURIComponent(q)).catch(() => null);
-  if (!j || seq !== libSeq || $('#gq').value.trim() !== q) return;   // a newer search is already running
-  if (tab !== 'lib') { tabBefore = tab; showTab('lib'); $('#gq').value = q; }
+  if (!j || seq !== libSeq || $('#q').value.trim() !== q) return;   // a newer search is already running
+  libMode(true);
   const names = l => l.map(s => SRC[s] || s).join(', ');
   $('#libNote').innerHTML = [
     j.total ? t('lib_count', {n: j.total}) + (j.total > j.results.length ? ' ' + t('lib_more', {n: j.results.length}) : '') : t('lib_none', {q: esc(q)}),
@@ -1122,13 +1123,12 @@ async function libSearch(q) {
     j.partial.length ? t('lib_partial', {l: names(j.partial)}) : ''].filter(Boolean).join('<br>');
   $('#libList').innerHTML = j.results.map(libRow).join('');
 }
-$('#gq').addEventListener('input', () => {
+$('#q').addEventListener('input', () => {
   clearTimeout(libTimer);
-  const q = $('#gq').value.trim();
-  if (q.length < 2) { if (tab === 'lib') showTab(tabBefore); return; }
+  const q = $('#q').value.trim();
+  if (q.length < 2) { libSeq++; libMode(false); return; }   // back to the grid of finished games
   libTimer = setTimeout(() => libSearch(q), 250);
 });
-$('#gq').addEventListener('keydown', e => { if (e.key === 'Escape' && tab === 'lib') showTab(tabBefore); });
 $('#libList').addEventListener('click', e => {   // a finished game opens like in the log
   const c = e.target.closest('[data-gid]');
   const g = c && games.find(x => x.id === Number(c.dataset.gid));
