@@ -701,14 +701,15 @@ LIBRARY_SOURCES = ("steam", "epic", "gog", "ubisoft", "psn")   # the others (Xbo
 
 
 @app.get("/api/library")
-def library_search(request: Request, q: str = ""):
-    """One result per copy: platform, how it was obtained, and whether it was started or completed.
-    Played games from platforms without a library list (and games only in the log) are included too."""
+def library_search(request: Request, q: str = "", platform: str = "", state: str = "", sort: str = "activity",
+                   offset: int = 0, limit: int = 60):
+    """The whole library, one result per copy: platform, how it was obtained, and whether it was started or
+    completed. Without q it lists everything. Played games from platforms without a library list and games only
+    in the log are included too. sort: activity (last played / last achievement) | title | hours."""
     u = uid(request)
     words = norm(q).split()
-    if not words:
-        return {"results": [], "total": 0, "partial": [], "pending": []}
-    hit = lambda title: bool(title) and all(w in norm(title) for w in words)
+    offset, limit = max(0, offset), min(max(1, limit), 200)
+    hit = lambda title: not words or (bool(title) and all(w in norm(title) for w in words))
     conf = connectors.configured(u)
     with db() as con:
         lib = [dict(r) for r in con.execute("SELECT * FROM library WHERE user_id=? AND access != 'dlc'", (u,))
@@ -736,7 +737,11 @@ def library_search(request: Request, q: str = ""):
                   "game_id": g["id"] if g else None, "completed_on": g["completed_on"] if g else None,
                   "rating": g["rating"] if g else None, "cover": g["cover"] if g else None,
                   "game_platform": g["platform"] if g else None,
-                  "elsewhere": bool(g) and r.get("elsewhere", False)})
+                  "elsewhere": bool(g) and r.get("elsewhere", False),
+                  # what the "mark as completed" dialog proposes (the candidate of that copy, if there is one)
+                  "cand_id": c["id"] if c else None, "signal_date": c["signal_date"] if c else None,
+                  "ach_done": c["ach_done"] if c else None, "ach_total": c["ach_total"] if c else None})
+        r["activity"] = r.get("last_played") or r["completed_on"]
         if g:
             shown_games.add(g["id"])
         results.append(r)
@@ -767,11 +772,23 @@ def library_search(request: Request, q: str = ""):
         if g["id"] not in shown_games and (hit(g["title"]) or hit(g["igdb_name"])):
             result(title=g["title"], platform=g["platform"], source=None, access=None, image_url=None, hours=None,
                    last_played=None, game=g)
-    q_norm = " ".join(words)
-    rank = lambda r: (0 if norm(r["title"]) == q_norm else 1 if norm(r["title"]).startswith(q_norm) else 2,
-                      norm(r["title"]), r["platform"])
-    results.sort(key=rank)
-    return {"results": results[:80], "total": len(results),
+    platforms = sorted({x["platform"] for x in lib} | {c["platform"] for c in cands if conf.get(c["source"])}
+                       | {g["platform"] for g in games.values()}, key=str.lower)
+    if platform:
+        results = [r for r in results if r["platform"] == platform]
+    if state in ("completed", "started", "not_started"):
+        results = [r for r in results if r["state"] == state]
+    # each pass keeps the order of the previous one for equal keys: title, then the chosen order, then relevance
+    results.sort(key=lambda r: (norm(r["title"]), r["platform"]))
+    if sort == "hours":
+        results.sort(key=lambda r: -(r["hours"] or 0))
+    elif sort != "title":
+        results.sort(key=lambda r: r["activity"] or "", reverse=True)   # no date at all: last
+    if words:
+        q_norm = " ".join(words)
+        results.sort(key=lambda r: 0 if norm(r["title"]) == q_norm else 1 if norm(r["title"]).startswith(q_norm) else 2)
+    return {"results": results[offset:offset + limit], "total": len(results), "has_more": offset + limit < len(results),
+            "platforms": platforms,
             # played games only: the platform has no library list
             "partial": [s for s, ok in conf.items() if ok and s not in LIBRARY_SOURCES],
             # linked, but the library has not been downloaded yet (first sync still to come)

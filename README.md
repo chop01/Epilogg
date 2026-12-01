@@ -12,15 +12,16 @@ your log automatically.
 
 - Grid of covers with filters (year, platform, rating) and sorting
 - Hours played and achievements for every game, plus a platinum badge when everything is unlocked
-- Tabs: **Completed** (your log), **Not completed** (platform games you dismissed), **Platforms** (games to review;
-  click a platform to filter on it), **Stats**; settings on their own page (general, platforms, data, API access, users)
+- Tabs: **Completed** (your log, or the whole library with the selector next to the search box), **Platforms**
+  (games to review, and the ones you set aside under "Not completed"; click a platform to filter on it), **Stats**;
+  settings on their own page (general, platforms, data, API access, users)
 - **Stats** (year in review): one year or all time, with:
   - games finished per month;
   - platforms and the rating distribution;
   - your top-rated games;
   - highlights (longest, quickest, first and last finished, oldest and newest release)
-- **Library search**: the box at the top answers "do I already have this game, and where?" across your platforms,
-  with whether each copy was started or completed (see [Library search](#library-search))
+- **Whole library**: the selector next to the search box of the log switches from the games you finished to every
+  copy on your platforms, to answer "do I already have this game, and where?" (see [Whole library](#whole-library))
 - Multi-user: each user has their own log and platform accounts, and an admin creates the users
 - English and Italian interface
 - Read-only API token for dashboards (e.g. a [Homepage](https://gethomepage.dev) widget)
@@ -87,12 +88,16 @@ The platforms record unlocks, not "completed". For each game Epilogg looks, in t
 The date it proposes is the unlock date. Games whose title matches one already in your log are linked
 to it, and lend it their hours and achievements.
 
-## Library search
+## Whole library
 
-The search box in the header looks through every game the platforms list in your library, played or not, and
-through your log. One result per copy: a game on Steam and on PS5 shows twice. Each result says the platform,
-whether the copy is yours, comes from a subscription (PS Plus) or the subscription ended, and whether you
-started or completed it. Clicking a completed game opens it.
+In the **Completed** tab, the selector next to the search box chooses what the grid and the search show:
+**Completed only** (the default: your log, filtered from the first letter) or **Whole library**: every game the
+platforms list in your library, played or not, plus your log. One card per copy: a game on Steam and on PS5 shows
+twice. Each card says the platform, whether the copy is yours, comes from a subscription (PS Plus) or the
+subscription ended, and whether you started or completed it. You can filter by platform and by state (completed,
+started, never started) and sort by last activity (last played or last achievement), title or hours.
+Clicking a completed game opens it; clicking any other one opens the same dialog as confirming a suggestion, to
+add it to your log.
 
 | Platform | Whole library (never started games too) | Subscription |
 |---|---|---|

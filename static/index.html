@@ -93,17 +93,17 @@
   .src .msg { color: var(--muted); }
   .src .err { color: var(--bad); }
   .src .part { color: var(--mid); }
-  /* typing in the search box of the log looks through the whole library: the results take the place of the grid */
-  #regView.searching #grid, #regView.searching #empty { display: none; }
-  #regView.searching .filters > :not(#q) { display: none; }
+  /* the log has two modes: finished games only, or the whole library (every copy on every platform) */
+  #regView.lib .stats, #regView.lib #grid, #regView.lib #empty, #regView.lib .only-reg { display: none; }
+  #regView:not(.lib) .only-lib, #regView:not(.lib) #libGrid, #regView:not(.lib) #libMore, #regView:not(.lib) #libNote,
+  #regView:not(.lib) #libEmpty { display: none; }
+  .card .stb { position: absolute; top: 6px; left: 6px; font-size: 12px; font-weight: 700; border-radius: 10px; padding: 1px 7px; background: rgba(13,18,32,.85); }
+  .stb.done { color: var(--good); }
+  .stb.on { color: var(--accent); }
+  .libc .acc { margin-left: 6px; font-size: 11px; color: var(--mid); }
+  .libmore { display: flex; justify-content: center; padding: 0 24px 40px; }
   .libnote { padding: 10px 24px 0; color: var(--muted); font-size: 13px; }
   .libnote:empty { display: none; }
-  .cand.lib[data-gid] { cursor: pointer; }
-  .cand.lib[data-gid]:hover { border-color: var(--accent); }
-  .cand .st.done { color: var(--good); }
-  .cand .st.on { color: var(--accent); }
-  .cand .st.off { color: var(--muted); }
-  .cand .acc { margin-left: 8px; font-size: 12px; color: var(--mid); }
   .clist { padding: 8px 24px 40px; display: flex; flex-direction: column; gap: 8px; }
   .cand { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
   .cand img, .cand .ph { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: var(--panel2); }
@@ -290,7 +290,6 @@
 
 <nav class="tabs">
   <button id="tabReg" class="on" data-i18n="tab_log"></button>
-  <button id="tabNc" data-i18n="tab_notdone"></button>
   <button id="tabCand"><span data-i18n="tab_platforms"></span> <span id="nCand"></span><span id="syncDot" class="dot" hidden></span></button>
   <button id="tabRv" data-i18n="tab_review"></button>
 </nav>
@@ -304,10 +303,14 @@
 </section>
 
 <section class="filters">
-  <input type="search" id="q" data-i18n-ph="lib_search" autocomplete="off" maxlength="80">
-  <select id="fYear"><option value="" data-i18n="all_years"></option></select>
-  <select id="fPlat"><option value="" data-i18n="all_platforms"></option></select>
-  <select id="fVoto">
+  <input type="search" id="q" data-i18n-ph="search" autocomplete="off" maxlength="80">
+  <select id="scope" data-i18n-title="scope_title">
+    <option value="done" data-i18n="scope_done"></option>
+    <option value="lib" data-i18n="scope_lib"></option>
+  </select>
+  <select id="fYear" class="only-reg"><option value="" data-i18n="all_years"></option></select>
+  <select id="fPlat" class="only-reg"><option value="" data-i18n="all_platforms"></option></select>
+  <select id="fVoto" class="only-reg">
     <option value="" data-i18n="all_ratings"></option>
     <option value="9" data-i18n="r9"></option>
     <option value="8" data-i18n="r8"></option>
@@ -316,30 +319,34 @@
     <option value="low" data-i18n="rlow"></option>
     <option value="none" data-i18n="rnone"></option>
   </select>
-  <select id="sort">
+  <select id="sort" class="only-reg">
     <option value="date" data-i18n="sort_date"></option>
     <option value="rating" data-i18n="sort_rating"></option>
     <option value="title" data-i18n="sort_title"></option>
     <option value="hours" data-i18n="sort_hours"></option>
   </select>
-  <label style="display:flex;align-items:center;gap:6px;color:var(--muted)" data-i18n-title="check_title">
+  <label class="only-reg" style="display:flex;align-items:center;gap:6px;color:var(--muted)" data-i18n-title="check_title">
     <input type="checkbox" id="fCheck"> <span data-i18n="check"></span> <span id="nCheck"></span></label>
+  <select id="lPlat" class="only-lib"><option value="" data-i18n="all_platforms"></option></select>
+  <select id="lState" class="only-lib">
+    <option value="" data-i18n="lib_any"></option>
+    <option value="completed" data-i18n="lib_done"></option>
+    <option value="started" data-i18n="lib_started"></option>
+    <option value="not_started" data-i18n="lib_not_started"></option>
+  </select>
+  <select id="lSort" class="only-lib">
+    <option value="activity" data-i18n="sort_activity"></option>
+    <option value="title" data-i18n="sort_title"></option>
+    <option value="hours" data-i18n="sort_hours"></option>
+  </select>
 </section>
 
-<div class="libnote" id="libNote" hidden></div>
-<div class="clist" id="libList" hidden></div>
+<div class="libnote" id="libNote"></div>
 <main class="grid" id="grid"></main>
+<main class="grid" id="libGrid"></main>
+<div class="libmore" id="libMore" hidden><button data-i18n="show_more"></button></div>
 <div class="empty" id="empty" hidden data-i18n="no_games"></div>
-</div>
-
-<div id="ncView" hidden>
-  <section class="filters">
-    <input type="search" id="nq" data-i18n-ph="search">
-    <select id="nSrc"><option value="" data-i18n="all_sources"></option><option value="steam">Steam</option><option value="xbox">Xbox</option><option value="psn">PlayStation</option><option value="epic">Epic</option><option value="gog">GOG</option><option value="ra">RetroAchievements</option><option value="nintendo">Nintendo</option><option value="ubisoft">Ubisoft</option></select>
-  </section>
-  <div class="hint" style="padding:0 24px;color:var(--muted);font-size:13px" data-i18n="nc_hint"></div>
-  <div class="clist" id="nclist"></div>
-  <div class="empty" id="ncempty" hidden data-i18n="nothing"></div>
+<div class="empty" id="libEmpty" hidden data-i18n="nothing"></div>
 </div>
 
 <div id="rvView" hidden>
@@ -353,6 +360,7 @@
     <select id="cStatus">
       <option value="new" data-i18n="c_new"></option>
       <option value="confirmed" data-i18n="c_confirmed"></option>
+      <option value="dismissed" data-i18n="c_dismissed"></option>
     </select>
     <select id="cSrc"><option value="" data-i18n="all_sources"></option><option value="steam">Steam</option><option value="xbox">Xbox</option><option value="psn">PlayStation</option><option value="epic">Epic</option><option value="gog">GOG</option><option value="ra">RetroAchievements</option><option value="nintendo">Nintendo</option><option value="ubisoft">Ubisoft</option></select>
     <select id="cSig" data-i18n-title="sig_title">
@@ -538,12 +546,12 @@ const I18N = {
     login: 'Sign in', create_admin: 'Create account', pw_mismatch: 'The passwords do not match', pw_short: 'At least 8 characters',
     covers_btn: 'Missing covers', covers_title: 'Match games without a cover on IGDB', export_btn: 'Export CSV',
     add_btn: ' Add', add_title: 'Add a game', settings: 'Settings',
-    tab_log: 'Completed', tab_notdone: 'Not completed', tab_review: 'Stats', tab_platforms: 'Platforms',
-    nc_hint: 'Games from your platforms that you marked as not completed. "Restore" puts one back among those to review.',
+    tab_log: 'Completed', tab_review: 'Stats', tab_platforms: 'Platforms',
     completed: 'completed', avg_rating: 'average rating', in_year: 'in {y}', years_title: 'Click a year to filter',
-    lib_search: 'Search your games and libraries…', lib_done: 'Completed', lib_started: 'Started', lib_not_started: 'Never started',
+    scope_title: 'What the search and the grid show', scope_done: 'Completed only', scope_lib: 'Whole library',
+    lib_any: 'Any state', sort_activity: 'Last activity', show_more: 'Show more', lib_done: 'Completed', lib_started: 'Started', lib_not_started: 'Never started',
     lib_logged_on: 'in your log on {p}', lib_sub: 'PS Plus', lib_exp: 'PS Plus ended', lib_inactive: 'not active',
-    lib_count: '{n} results.', lib_more: 'Showing the first {n}: type more of the title.', lib_none: 'Nothing called “{q}” in the libraries I can read.',
+    lib_count: '{n} results.', lib_none: 'Nothing called “{q}” in the libraries I can read.',
     lib_pending: '{l}: library not downloaded yet, results may be incomplete (first sync in progress).',
     lib_partial: '{l}: only games you have already played are known, so a game you own there but never started will not show up.',
     search: 'Search title…', all_years: 'All years', all_platforms: 'All platforms', all_ratings: 'All ratings',
@@ -644,12 +652,12 @@ const I18N = {
     login: 'Accedi', create_admin: 'Crea account', pw_mismatch: 'Le password non coincidono', pw_short: 'Almeno 8 caratteri',
     covers_btn: 'Copertine mancanti', covers_title: 'Abbina a IGDB i giochi senza copertina', export_btn: 'Esporta CSV',
     add_btn: ' Aggiungi', add_title: 'Aggiungi un gioco', settings: 'Impostazioni',
-    tab_log: 'Completati', tab_notdone: 'Non completati', tab_review: 'Statistiche', tab_platforms: 'Piattaforme',
-    nc_hint: 'I giochi delle piattaforme che hai segnato come non completati. "Ripristina" lo rimette tra quelli da valutare.',
+    tab_log: 'Completati', tab_review: 'Statistiche', tab_platforms: 'Piattaforme',
     completed: 'completati', avg_rating: 'voto medio', in_year: 'nel {y}', years_title: 'Clic su un anno per filtrare',
-    lib_search: 'Cerca nei tuoi giochi e nelle librerie…', lib_done: 'Completato', lib_started: 'Avviato', lib_not_started: 'Mai avviato',
+    scope_title: 'Cosa mostrano ricerca e griglia', scope_done: 'Solo completati', scope_lib: 'Tutta la libreria',
+    lib_any: 'Qualsiasi stato', sort_activity: 'Ultima attività', show_more: 'Mostra altri', lib_done: 'Completato', lib_started: 'Avviato', lib_not_started: 'Mai avviato',
     lib_logged_on: 'nel registro su {p}', lib_sub: 'PS Plus', lib_exp: 'PS Plus scaduto', lib_inactive: 'non attivo',
-    lib_count: '{n} risultati.', lib_more: 'Mostro i primi {n}: scrivi più parole del titolo.', lib_none: 'Nessun gioco chiamato “{q}” nelle librerie che riesco a leggere.',
+    lib_count: '{n} risultati.', lib_none: 'Nessun gioco chiamato “{q}” nelle librerie che riesco a leggere.',
     lib_pending: '{l}: libreria non ancora scaricata, i risultati possono essere incompleti (prima sincronizzazione in corso).',
     lib_partial: '{l}: si conoscono solo i giochi già avviati, quindi un gioco posseduto lì ma mai avviato non compare.',
     search: 'Cerca titolo…', all_years: 'Tutti gli anni', all_platforms: 'Tutte le piattaforme', all_ratings: 'Tutti i voti',
@@ -867,7 +875,7 @@ async function load() {
   keep($('#fPlat'), plats);
   $('#platList').innerHTML = plats.map(p => `<option value="${esc(p)}">`).join('');
   render();
-  if (libOn) libSearch($('#q').value.trim());
+  if (scope === 'lib') libFetch(true);
   if (tab === 'rv') renderReview();
 }
 
@@ -966,8 +974,7 @@ $('#form').addEventListener('submit', async e => {
       await api(`/api/candidates/${id}/confirm`, {method: 'POST', body: JSON.stringify(body)});
       $('#dlg').close();
       cands = cands.filter(x => x.id !== id);
-      ncs = ncs.filter(x => x.id !== id);
-      renderCands(); renderNc();
+      renderCands();
       loadSync();
       toast(t('added_log'));
       await load();
@@ -1072,12 +1079,11 @@ $('#years').addEventListener('click', e => {
 let tab = 'reg';
 $('#tabReg').onclick = () => showTab('reg');
 $('#tabRv').onclick = () => showTab('rv');
-$('#tabNc').onclick = () => showTab('nc');
 $('#tabCand').onclick = () => showTab('cand');
 function showTab(x) {
   tab = x;
-  ['reg', 'nc', 'rv', 'cand', 'set'].forEach(k => {
-    if (k !== 'set') $('#tab' + {reg: 'Reg', nc: 'Nc', rv: 'Rv', cand: 'Cand'}[k]).classList.toggle('on', k === x);
+  ['reg', 'rv', 'cand', 'set'].forEach(k => {
+    if (k !== 'set') $('#tab' + {reg: 'Reg', rv: 'Rv', cand: 'Cand'}[k]).classList.toggle('on', k === x);
     $('#' + k + 'View').hidden = k !== x;
   });
   $('#btnSettings').classList.toggle('on', x === 'set');
@@ -1086,53 +1092,83 @@ function showTab(x) {
   $('#btnCovers').hidden = x !== 'reg' || !cfg.igdb;
   if (x === 'cand') { loadSync(); loadCands(); }
   if (x === 'rv') renderReview();
-  if (x === 'nc') loadNc();
 }
 
-// --- library search: do I already have this game, and where? ----------------------------------------------------
-let libTimer = null, libSeq = 0, libOn = false;
-function libMode(on) {
-  libOn = on;
-  $('#regView').classList.toggle('searching', on);
-  $('#libNote').hidden = $('#libList').hidden = !on;
+// --- whole library: every copy of a game on your platforms, played or not ------------------------------------------
+let scope = 'done', libSeq = 0, libTimer = null, libOffset = 0, libItems = [];
+function setScope(x) {
+  scope = x;
+  $('#scope').value = x;
+  $('#regView').classList.toggle('lib', x === 'lib');
+  if (x === 'lib') libFetch(true);
 }
-function libRow(r) {
+function libCard(r) {
   const img = r.cover ? `/covers/${encodeURIComponent(r.cover)}` : r.image_url;
-  const logged = r.elsewhere && r.game_platform ? ` · ${t('lib_logged_on', {p: esc(r.game_platform)})}` : '';
-  const state = r.state === 'completed'
-    ? `<span class="st done">✓ ${t('lib_done')}${r.completed_on ? ' · ' + fmtDate(r.completed_on) : ''}${logged}</span>`
-    : r.state === 'started'
-      ? `<span class="st on">▶ ${t('lib_started')}${r.hours != null ? ' · ' + fmtHours(r.hours) : ''}${r.last_played ? t('last_played', {d: fmtDate(r.last_played)}) : ''}</span>`
-      : `<span class="st off">○ ${t('lib_not_started')}</span>`;
+  const mark = {completed: ['✓', 'done'], started: ['▶', 'on']}[r.state];
   const acc = {subscription: 'lib_sub', expired: 'lib_exp', inactive: 'lib_inactive'}[r.access];
-  return `<div class="cand lib" ${r.game_id && !r.elsewhere ? `data-gid="${r.game_id}"` : ''}>
-    ${img ? `<img loading="lazy" src="${esc(img)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))">` : '<span class="ph"></span>'}
-    <div><div class="t">${esc(r.title)}</div>
+  const info = r.state === 'completed' ? `${t('lib_done')}${r.completed_on ? ' · ' + fmtDate(r.completed_on) : ''}`
+    : r.state === 'started' ? `${t('lib_started')}${r.hours != null ? ' · ' + fmtHours(r.hours) : ''}` : t('lib_not_started');
+  const where = r.elsewhere && r.game_platform ? ` · ${t('lib_logged_on', {p: esc(r.game_platform)})}` : '';
+  return `<div class="card libc" ${r.game_id ? `data-gid="${r.game_id}"` : `data-lib="${libItems.push(r) - 1}"`}>
+    <div class="cover" ${img ? `style="background-image:url('${esc(img)}')"` : ''}>${img ? '' : esc(r.title)}
+      ${mark ? `<span class="stb ${mark[1]}">${mark[0]}</span>` : ''}
+      ${r.rating != null ? `<span class="score" style="color:${scoreColor(r.rating)}">${r.rating}</span>` : ''}</div>
+    <div class="meta"><div class="t" title="${esc(r.title)}">${esc(r.title)}</div>
       <div class="s"><span class="badge">${ico(platIcon(r.platform))}${esc(r.platform)}</span>${acc ? `<span class="acc">${t(acc)}</span>` : ''}</div>
-      <div class="sig">${state}</div></div></div>`;
+      <div class="s">${info}${where}</div></div></div>`;
 }
-async function libSearch(q) {
+async function libFetch(reset) {
   const seq = ++libSeq;
-  const j = await api('/api/library?q=' + encodeURIComponent(q)).catch(() => null);
-  if (!j || seq !== libSeq || $('#q').value.trim() !== q) return;   // a newer search is already running
-  libMode(true);
+  if (reset) libOffset = 0;
+  const q = $('#q').value.trim();
+  const p = new URLSearchParams({q, platform: $('#lPlat').value, state: $('#lState').value, sort: $('#lSort').value,
+                                 offset: libOffset, limit: 60});
+  const j = await api('/api/library?' + p).catch(() => null);
+  if (!j || seq !== libSeq || scope !== 'lib') return;   // a newer request is already running
+  const sel = $('#lPlat'), cur = sel.value;
+  sel.length = 1;
+  j.platforms.forEach(x => sel.add(new Option(x, x)));
+  sel.value = j.platforms.includes(cur) ? cur : '';
+  if (reset) libItems = [];
+  $('#libGrid').innerHTML = (reset ? '' : $('#libGrid').innerHTML) + j.results.map(libCard).join('');
+  libOffset += j.results.length;
+  $('#libMore').hidden = !j.has_more;
+  $('#libEmpty').hidden = j.total > 0;
   const names = l => l.map(s => SRC[s] || s).join(', ');
   $('#libNote').innerHTML = [
-    j.total ? t('lib_count', {n: j.total}) + (j.total > j.results.length ? ' ' + t('lib_more', {n: j.results.length}) : '') : t('lib_none', {q: esc(q)}),
+    j.total ? t('lib_count', {n: j.total}) : '',
     j.pending.length ? t('lib_pending', {l: names(j.pending)}) : '',
     j.partial.length ? t('lib_partial', {l: names(j.partial)}) : ''].filter(Boolean).join('<br>');
-  $('#libList').innerHTML = j.results.map(libRow).join('');
 }
+function markDone(r) {   // a game of the library that is not in the log yet: the same dialog as confirming a suggestion
+  confirming = r.cand_id ? {id: r.cand_id} : null;
+  openDialog(null);
+  const f = $('#form');
+  f.elements.title.value = r.title;
+  f.platform.value = r.platform;
+  if (r.signal_date || r.last_played) f.completed_on.value = r.signal_date || r.last_played;
+  f.notes.value = '';
+  f.hours.placeholder = r.hours != null ? `${r.hours}` : '';
+  $('#platInfo').textContent = (r.hours != null ? t('from_plat', {s: SRC[r.source] || r.platform, h: fmtHours(r.hours)}) : '')
+    + (r.ach_total ? ' · ' + t('ach_n', {d: r.ach_done, t: r.ach_total}) : '');
+  titleSearch();
+  f.rating.focus();
+}
+$('#scope').addEventListener('input', () => setScope($('#scope').value));
+['#lPlat', '#lState', '#lSort'].forEach(sel => $(sel).addEventListener('input', () => libFetch(true)));
 $('#q').addEventListener('input', () => {
+  if (scope !== 'lib') return;
   clearTimeout(libTimer);
-  const q = $('#q').value.trim();
-  if (q.length < 2) { libSeq++; libMode(false); return; }   // back to the grid of finished games
-  libTimer = setTimeout(() => libSearch(q), 250);
+  libTimer = setTimeout(() => libFetch(true), 250);
 });
-$('#libList').addEventListener('click', e => {   // a finished game opens like in the log
-  const c = e.target.closest('[data-gid]');
-  const g = c && games.find(x => x.id === Number(c.dataset.gid));
-  if (g) openDialog(g);
+$('#libMore button').onclick = () => libFetch(false);
+$('#libGrid').addEventListener('click', e => {
+  const c = e.target.closest('.card');
+  if (!c) return;
+  if (c.dataset.gid) {   // in the log: opens like a card of the grid
+    const g = games.find(x => x.id === Number(c.dataset.gid));
+    if (g) openDialog(g);
+  } else if (libItems[Number(c.dataset.lib)]) markDone(libItems[Number(c.dataset.lib)]);
 });
 
 // --- year in review --------------------------------------------------------------
@@ -1289,23 +1325,12 @@ async function loadCands() {
 }
 function renderCands() {
   const q = $('#cq').value.trim().toLowerCase(), src = $('#cSrc').value, sig = $('#cSig').value;
+  const all = $('#cStatus').value === 'dismissed';   // the ones set aside are shown whatever their hint
   const list = cands.filter(c => (!src || c.source === src) && (!q || c.title.toLowerCase().includes(q))
-    && (sig === '' || (sig === 'any' ? c.signal : STRONG.has(c.signal))));
+    && (all || sig === '' || (sig === 'any' ? c.signal : STRONG.has(c.signal))));
   $('#clist').innerHTML = list.map(c => candRow(c, $('#cStatus').value)).join('');
   $('#cempty').hidden = list.length > 0;
 }
-let ncs = [];   // not completed (dismissed candidates)
-async function loadNc() {
-  ncs = await api('/api/candidates?status=dismissed');
-  renderNc();
-}
-function renderNc() {
-  const q = $('#nq').value.trim().toLowerCase(), src = $('#nSrc').value;
-  const list = ncs.filter(c => (!src || c.source === src) && (!q || c.title.toLowerCase().includes(q)));
-  $('#nclist').innerHTML = list.map(c => candRow(c, 'dismissed')).join('');
-  $('#ncempty').hidden = list.length > 0;
-}
-['#nq', '#nSrc'].forEach(s => $(s).addEventListener('input', renderNc));
 function candRow(c, st) {
     const ach = c.ach_total ? t('ach_n', {d: c.ach_done, t: c.ach_total}) : ['nintendo', 'ubisoft'].includes(c.source) ? '' : t('no_ach');   // no achievements from these sources
     const label = c.signal === '100' || !c.signal_label ? '' : `: <i>${esc(c.signal_label)}</i>`;
@@ -1324,11 +1349,11 @@ function candRow(c, st) {
 const markSrc = () => $$('#syncbar .src').forEach(c => c.classList.toggle('sel', c.dataset.src === $('#cSrc').value));
 $('#cSrc').addEventListener('input', markSrc);
 $('#cStatus').addEventListener('input', loadCands);
-document.addEventListener('click', async e => {   // candidate buttons, in Platforms and Not completed
+document.addEventListener('click', async e => {   // candidate buttons, in Platforms
   const b = e.target.closest('.clist button');
   if (!b) return;
   if (b.dataset.ok) {
-    const c = [...cands, ...ncs].find(x => x.id === Number(b.dataset.ok));
+    const c = cands.find(x => x.id === Number(b.dataset.ok));
     confirming = c;
     openDialog(null);
     const f = $('#form');
@@ -1346,8 +1371,7 @@ document.addEventListener('click', async e => {   // candidate buttons, in Platf
   const id = b.dataset.dis || b.dataset.res;
   await api(`/api/candidates/${id}/${b.dataset.dis ? 'dismiss' : 'restore'}`, {method: 'POST'});
   cands = cands.filter(x => x.id !== Number(id));
-  ncs = ncs.filter(x => x.id !== Number(id));
-  renderCands(); renderNc();
+  renderCands();
   loadSync();
 });
 $('#dlg').addEventListener('close', () => { confirming = null; });
