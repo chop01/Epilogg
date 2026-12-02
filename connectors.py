@@ -576,10 +576,11 @@ def sync_psn(uid, cr):
 
 RA_API = "https://retroachievements.org/API/"
 # RA console name -> platform name in the log (others are kept as RA names them)
+# RetroAchievements console -> platform name in the log: IGDB's abbreviation, as IGDB writes it
 RA_PLATFORM = {"NES/Famicom": "NES", "SNES/Super Famicom": "SNES", "Nintendo 64": "N64", "Game Boy": "Game Boy",
-               "Game Boy Color": "GBC", "Game Boy Advance": "GBA", "Nintendo DS": "NDS", "GameCube": "GameCube",
-               "Mega Drive / Genesis": "Mega Drive", "Master System": "Master System", "PlayStation": "PS1",
-               "PlayStation 2": "PS2", "PlayStation Portable": "PSP", "Saturn": "Saturn", "Dreamcast": "Dreamcast"}
+               "Game Boy Color": "GBC", "Game Boy Advance": "GBA", "Nintendo DS": "NDS", "GameCube": "NGC",
+               "Mega Drive / Genesis": "Genesis/MegaDrive", "Master System": "SMS", "PlayStation": "PS1",
+               "PlayStation 2": "PS2", "PlayStation Portable": "PSP", "Saturn": "Saturn", "Dreamcast": "DC"}
 
 
 def ra_get(client, cr, endpoint, **params):

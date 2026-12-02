@@ -20,6 +20,13 @@ your log automatically.
   - platforms and the rating distribution;
   - your top-rated games;
   - highlights (longest, quickest, first and last finished, oldest and newest release)
+- **IGDB details** for every game in the log: genres, themes, developer and publisher, series, release platforms
+  with dates, IGDB rating and time to beat (fetched in the background, refreshed every 90 days)
+- **Platform checks**: a new game gets its platform from your copies (the only one, or the one you clearly played
+  most) and the list offers the platforms IGDB says it came out on; a logged game whose platform IGDB does not
+  list gets the **?** badge and shows up under "To check" (usually a remake matched to the original). Nothing is
+  corrected automatically. Stores (Steam, GOG, Epic, Ubisoft, Game Pass) count as the hardware they run on; retro
+  systems use IGDB's abbreviations (NGC, SMS, Genesis/MegaDrive, DC)
 - **Whole library**: the selector next to the search box of the log switches from the games you finished to every
   copy on your platforms, to answer "do I already have this game, and where?" (see [Whole library](#whole-library))
 - Multi-user: each user has their own log and platform accounts, and an admin creates the users

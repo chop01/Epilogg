@@ -121,11 +121,30 @@ CREATE TABLE IF NOT EXISTS library (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, source, ext_id)
 );
+
+-- IGDB details of a game, shared by every user (they describe the game, not someone's copy). Lists are JSON.
+CREATE TABLE IF NOT EXISTS igdb_meta (
+    igdb_id      INTEGER PRIMARY KEY,
+    genres       TEXT,
+    themes       TEXT,
+    developers   TEXT,
+    publishers   TEXT,
+    series       TEXT,              -- franchises and collections
+    platforms    TEXT,              -- [[IGDB platform id, first release there "YYYY-MM-DD" or null], ...]
+    rating       REAL,              -- IGDB total rating (critics and users), 0-100
+    rating_count INTEGER,
+    ttb_hastily  INTEGER,           -- time to beat, seconds: main story in a hurry / normally / everything
+    ttb_normally INTEGER,
+    ttb_completely INTEGER,
+    fetched_at   TEXT NOT NULL
+);
 """
 
 MIGRATIONS = {"games": (("match_score", "REAL"), ("match_manual", "INTEGER NOT NULL DEFAULT 0"), ("hours", "REAL"),
                         ("user_id", "INTEGER REFERENCES users(id) ON DELETE CASCADE")),
               "sync_state": (("alerted", "TEXT"),)}
+# platform names that became IGDB's abbreviations (retro systems): rewritten wherever they appear
+RENAMED_PLATFORMS = {"GameCube": "NGC", "Mega Drive": "Genesis/MegaDrive", "Master System": "SMS", "Dreamcast": "DC"}
 # tables rebuilt to add user_id to their key (multi-user migration)
 REBUILD = ("candidates", "sync_state")
 
@@ -169,6 +188,9 @@ def init_db():
             for col, ddl in cols:
                 if col not in have:
                     con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        for old, new in RENAMED_PLATFORMS.items():
+            for table in ("games", "candidates", "library"):
+                con.execute(f"UPDATE {table} SET platform=? WHERE platform=?", (new, old))
 
 
 def assign_orphans(con, uid: int):

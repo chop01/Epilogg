@@ -9,6 +9,7 @@ Covers are downloaded to /data/covers, so the page does not depend on external s
 """
 import csv
 import io
+import json
 import os
 import sqlite3
 import threading
@@ -80,6 +81,7 @@ def igdb_search(q: str, limit: int = 10, contains: bool = False):
             "year": datetime.fromtimestamp(ts, timezone.utc).year if ts else None,
             "cover_id": (g.get("cover") or {}).get("image_id"),
             "platforms": [p.get("abbreviation") for p in g.get("platforms", []) if p.get("abbreviation")],
+            "platform_ids": [p["id"] for p in g.get("platforms", []) if p.get("id")],
             "dlc": bool(g.get("parent_game")),
             "pop": g.get("total_rating_count") or 0,
         })
@@ -104,17 +106,155 @@ def apply_match(game_id: int, m: dict, manual: bool = False, score: float | None
         con.execute("UPDATE games SET igdb_id=?, igdb_name=?, release_year=?, cover=?, match_score=?, match_manual=?,"
                     " updated_at=? WHERE id=?",
                     (m["id"], m["name"], m["year"], cover, 1.0 if manual else score, int(manual), now(), game_id))
+    threading.Thread(target=fill_meta, daemon=True).start()   # genres, platforms… (busy: the next round has it)
 
 
-# app platform -> compatible IGDB abbreviations (a bonus when matching)
-PLATFORM_HINT = {"Steam": {"PC"}, "PC": {"PC"}, "Game Pass": {"PC", "Series X|S", "XONE"},
-                 "PS5": {"PS5"}, "PS4": {"PS4"}, "PS3": {"PS3"}, "PS2": {"PS2"}, "PS1": {"PS1"},
-                 "GBA": {"GBA"}, "Switch": {"Switch", "NS2", "Switch 2"},
-                 "Xbox": {"XBOX", "X360", "XONE", "Series X|S"}, "Xbox 360": {"X360"},
-                 "PS Vita": {"Vita"}, "PSP": {"PSP"}, "GOG": {"PC"}, "Epic": {"PC"},
-                 "NES": {"NES"}, "SNES": {"SNES"}, "N64": {"N64"}, "Game Boy": {"GB"}, "GBC": {"GBC"}, "NDS": {"NDS"},
-                 "GameCube": {"NGC"}, "Mega Drive": {"Genesis/MegaDrive"}, "Master System": {"SMS"},
-                 "Switch 2": {"NS2", "Switch 2", "Switch"}, "Ubisoft": {"PC"}}
+# --- platforms: the names used in the log and IGDB's platforms ----------------------------------------------------
+# The retro systems are written with IGDB's abbreviation (GBA, PS1, SNES, NGC…), so they are found in IGDB's list.
+# Stores and services keep their name in the log and stand for the hardware they run on; a few consoles keep the
+# name used here instead of IGDB's ("PS Vita", not "Vita"; "Xbox 360", not "X360").
+PC_IDS = {6, 14, 3, 163, 161, 385}   # PC, Mac, Linux; PC VR headsets (SteamVR, Windows MR, Oculus Rift)
+STORE_IDS = {"Steam": PC_IDS, "PC": PC_IDS, "GOG": PC_IDS, "Epic": PC_IDS, "Ubisoft": PC_IDS,
+             "Game Pass": PC_IDS | {11, 12, 49, 169}, "Xbox": {11, 12, 49, 169}, "Xbox 360": {12},
+             "PS Vita": {46}, "Switch": {130}, "Switch 2": {508}}
+# a console also plays the games of these ones: logging such a game on it is not a mistake
+# PSVR (165) on PS4 and PS5, PSVR2 (390) on PS5
+PLAYS_ALSO = {167: {48, 165, 390}, 48: {165},
+              169: {49, 12, 11}, 49: {12, 11}, 12: {11}, 508: {130}, 46: {38, 7}, 9: {7, 8}, 8: {7},
+              24: {22, 33}, 22: {33}, 37: {20}, 41: {5}, 5: {21}}
+# IGDB platform -> the name to propose in the log (otherwise IGDB's abbreviation)
+OUR_NAME = {6: "PC", 14: "PC", 3: "PC", 11: "Xbox", 49: "Xbox", 169: "Xbox", 12: "Xbox 360", 46: "PS Vita",
+            130: "Switch", 508: "Switch 2"}
+_igdb_plats: list = []
+_label_ids: dict = {}
+
+
+def igdb_platforms() -> list:
+    """IGDB's platform list (about 200), downloaded once per run."""
+    if not _igdb_plats and igdb_enabled():
+        try:
+            _igdb_plats.extend(igdb_query("platforms", "fields id,name,abbreviation,alternative_name; limit 500;"))
+        except Exception:   # noqa: BLE001 - without the list, only the names in STORE_IDS are known
+            pass
+    return _igdb_plats
+
+
+def platform_ids(label: str) -> set | None:
+    """IGDB platforms a name of the log stands for, with what those consoles also play. None: unknown name."""
+    if label in _label_ids:
+        return _label_ids[label]
+    base, plats = STORE_IDS.get(label), igdb_platforms()
+    if base is None:
+        low = (label or "").strip().lower()
+        for test in (lambda p: (p.get("abbreviation") or "").lower() == low, lambda p: (p.get("name") or "").lower() == low,
+                     lambda p: low in [a.strip().lower() for a in (p.get("alternative_name") or "").split(",")]):
+            base = {p["id"] for p in plats if test(p)}
+            if base:
+                break
+    ids = set(base).union(*(PLAYS_ALSO.get(i, set()) for i in base)) if base else None
+    if plats or label in STORE_IDS:   # not remembered while IGDB's list is missing
+        _label_ids[label] = ids
+    return ids
+
+
+_plat_by_id: dict = {}
+
+
+def platform_name(pid: int) -> str | None:
+    if pid in OUR_NAME:
+        return OUR_NAME[pid]
+    if not _plat_by_id:
+        _plat_by_id.update({p["id"]: p for p in igdb_platforms()})
+    p = _plat_by_id.get(pid)
+    return (p.get("abbreviation") or p.get("name")) if p else None
+
+
+# --- IGDB details: genres, companies, series, release platforms, time to beat -----------------------------------
+META_FIELDS = ("fields genres.name,themes.name,involved_companies.company.name,involved_companies.developer,"
+               "involved_companies.publisher,franchises.name,collections.name,platforms,release_dates.platform,"
+               "release_dates.date,total_rating,total_rating_count;")
+META_REFRESH_DAYS = 90   # the time to beat keeps changing as people submit theirs
+_meta_lock = threading.Lock()
+
+
+def fetch_meta(ids):
+    """Download the details of these IGDB games into igdb_meta: 500 games per request, the time to beat apart.
+    Games IGDB no longer has get an empty row, so they are not asked again until the refresh."""
+    ids = sorted({int(i) for i in ids if i})
+    day = lambda ts: datetime.fromtimestamp(ts, timezone.utc).date().isoformat() if ts else None
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        where = ",".join(map(str, chunk))
+        games = {g["id"]: g for g in igdb_query("games", f"{META_FIELDS} where id = ({where}); limit 500;")}
+        time.sleep(0.3)   # IGDB: at most 4 requests per second
+        ttb = {t["game_id"]: t for t in igdb_query(
+            "game_time_to_beats", f"fields game_id,hastily,normally,completely; where game_id = ({where}); limit 500;")}
+        time.sleep(0.3)
+        rows = []
+        for gid in chunk:
+            g, t = games.get(gid, {}), ttb.get(gid, {})
+            names = lambda *keys: json.dumps(sorted({x["name"] for k in keys for x in g.get(k) or [] if x.get("name")}))
+            company = lambda role: json.dumps(sorted({(c.get("company") or {}).get("name") for c in g.get("involved_companies") or []
+                                                      if c.get(role) and (c.get("company") or {}).get("name")}))
+            first = {}
+            for d in g.get("release_dates") or []:
+                if d.get("platform") and d.get("date"):
+                    first[d["platform"]] = min(first.get(d["platform"], d["date"]), d["date"])
+            plats = sorted(([p, day(first.get(p))] for p in g.get("platforms") or []), key=lambda x: x[1] or "9999")
+            rows.append((gid, names("genres"), names("themes"), company("developer"), company("publisher"),
+                         names("franchises", "collections"), json.dumps(plats), g.get("total_rating"),
+                         g.get("total_rating_count"), t.get("hastily"), t.get("normally"), t.get("completely"), now()))
+        with db() as con:
+            con.executemany("INSERT OR REPLACE INTO igdb_meta (igdb_id, genres, themes, developers, publishers, series,"
+                            " platforms, rating, rating_count, ttb_hastily, ttb_normally, ttb_completely, fetched_at)"
+                            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+
+
+def fill_meta():
+    """Details for every game in a log that has none yet, or older than META_REFRESH_DAYS. Runs in the background."""
+    if not igdb_enabled() or not _meta_lock.acquire(blocking=False):
+        return
+    try:
+        old = (datetime.now() - timedelta(days=META_REFRESH_DAYS)).isoformat(timespec="seconds")
+        with db() as con:
+            ids = [r[0] for r in con.execute(
+                "SELECT DISTINCT g.igdb_id FROM games g LEFT JOIN igdb_meta m ON m.igdb_id = g.igdb_id"
+                " WHERE g.igdb_id IS NOT NULL AND (m.igdb_id IS NULL OR m.fetched_at < ?)", (old,))]
+        if ids:
+            fetch_meta(ids)
+    except Exception as e:   # noqa: BLE001 - tried again at the next round
+        connectors.log.warning("IGDB details skipped: %s", type(e).__name__)
+    finally:
+        _meta_lock.release()
+
+
+def meta_loop():
+    while True:
+        fill_meta()
+        time.sleep(600)
+
+
+def meta_for(con, igdb_ids) -> dict:
+    ids = [int(i) for i in set(igdb_ids) if i]
+    if not ids:
+        return {}
+    return {r["igdb_id"]: dict(r) for r in con.execute(
+        f"SELECT * FROM igdb_meta WHERE igdb_id IN ({','.join('?' * len(ids))})", ids)}
+
+
+def with_meta(g: dict, m: dict | None) -> dict:
+    """Adds the IGDB details to a game, and plat_check: IGDB lists where the game came out and the platform of the
+    log is none of those (nor what those consoles also play). Unknown platform names are never flagged."""
+    lists = ("genres", "themes", "developers", "publishers", "series")
+    g.update({k: json.loads(m[k]) if m and m[k] else [] for k in lists})
+    plats = [p for p, _ in json.loads(m["platforms"])] if m and m["platforms"] else []
+    g["igdb_platforms"] = list(dict.fromkeys(n for n in map(platform_name, plats) if n))
+    mine = platform_ids(g["platform"]) if plats else None
+    g["plat_check"] = bool(plats and mine is not None and not (mine & set(plats)))
+    g["igdb_rating"] = round(m["rating"]) if m and m["rating"] is not None else None
+    g["ttb"] = {k: round(m["ttb_" + k] / 3600, 1) if m and m["ttb_" + k] else None
+                for k in ("hastily", "normally", "completely")}
+    return g
 
 
 def similarity(title: str, name: str) -> float:
@@ -131,7 +271,7 @@ def similarity(title: str, name: str) -> float:
 
 def score(title: str, platform: str, r: dict) -> float:
     s = similarity(title, r["name"])
-    if PLATFORM_HINT.get(platform, set()) & set(r["platforms"]):
+    if (platform_ids(platform) or set()) & set(r.get("platform_ids", [])):
         s += 0.08
     s += 0.1 * min(r["pop"], 300) / 300   # same name: prefer the better-known game
     if r["dlc"]:
@@ -185,6 +325,7 @@ class MatchIn(BaseModel):
 async def lifespan(_app):
     init_db()
     connectors.start_scheduler()
+    threading.Thread(target=meta_loop, daemon=True).start()
     yield
 
 
@@ -541,7 +682,8 @@ def games_of(user_id: int):
         rows = con.execute("SELECT * FROM games WHERE user_id=? ORDER BY completed_on DESC NULLS LAST, id DESC",
                            (user_id,)).fetchall()
         stats = platform_stats(con, user_id)
-    return [with_stats(r, stats) for r in rows]
+        meta = meta_for(con, [r["igdb_id"] for r in rows])
+    return [with_meta(with_stats(r, stats), meta.get(r["igdb_id"])) for r in rows]
 
 
 @app.get("/api/games")
@@ -604,9 +746,10 @@ def get_game(gid: int, request: Request):
     with db() as con:
         r = con.execute("SELECT * FROM games WHERE id=? AND user_id=?", (gid, uid(request))).fetchone()
         stats = platform_stats(con, uid(request))
+        meta = meta_for(con, [r["igdb_id"]] if r else [])
     if not r:
         raise HTTPException(404, "not_found")
-    return with_stats(r, stats)
+    return with_meta(with_stats(r, stats), meta.get(r["igdb_id"]))
 
 
 @app.put("/api/games/{gid}")
@@ -693,6 +836,46 @@ def list_candidates(request: Request, status: str = "new"):
         rows = con.execute("SELECT * FROM candidates WHERE user_id=? AND status=? "
                            "ORDER BY COALESCE(signal_date, last_played) DESC", (uid(request), status)).fetchall()
     return [row(r) for r in rows]
+
+
+# --- platform of a new game: where you have it, where it came out ------------------------------------------------
+
+@app.get("/api/platform-hint")
+def platform_hint(request: Request, title: str = "", name: str = "", igdb_id: int | None = None):
+    """owned: your copies with the same title (typed, or IGDB's name), from the libraries and the games played;
+    released: where IGDB says the game came out; suggest: the copy with the most hours and achievements, only when
+    that choice is clear (one copy, or one ahead of the others)."""
+    u = uid(request)
+    titles = {norm(t) for t in (title, name) if t and t.strip()} - {""}
+    conf = connectors.configured(u)
+    owned = {}
+    with db() as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT source, title, platform, hours, NULL ach_done FROM library WHERE user_id=? AND access != 'dlc'", (u,))]
+        rows += [dict(r) for r in con.execute(
+            "SELECT source, title, platform, hours, ach_done FROM candidates WHERE user_id=?", (u,))]
+    for r in rows:
+        if conf.get(r["source"]) and norm(r["title"]) in titles:
+            o = owned.setdefault(r["platform"], {"platform": r["platform"], "hours": None, "ach_done": None})
+            o["hours"] = max(filter(None, (o["hours"], r["hours"])), default=None)
+            o["ach_done"] = max(filter(None, (o["ach_done"], r["ach_done"])), default=None)
+    owned = sorted(owned.values(), key=lambda o: (o["hours"] or 0, o["ach_done"] or 0), reverse=True)
+    key = lambda o: (o["hours"] or 0, o["ach_done"] or 0)
+    suggest = owned[0]["platform"] if owned and (len(owned) == 1 or key(owned[0]) > key(owned[1])) else None
+    released = []
+    if igdb_id and igdb_enabled():
+        with db() as con:
+            m = con.execute("SELECT platforms FROM igdb_meta WHERE igdb_id=?", (igdb_id,)).fetchone()
+        if not m:
+            try:
+                fetch_meta([igdb_id])
+                with db() as con:
+                    m = con.execute("SELECT platforms FROM igdb_meta WHERE igdb_id=?", (igdb_id,)).fetchone()
+            except Exception:   # noqa: BLE001 - no release platforms then
+                m = None
+        if m and m["platforms"]:
+            released = list(dict.fromkeys(n for n in (platform_name(p) for p, _ in json.loads(m["platforms"])) if n))
+    return {"owned": owned, "released": released, "suggest": suggest}
 
 
 # --- library search: "do I already have this game, and where?" ----------------------------------------------------

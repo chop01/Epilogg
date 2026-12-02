@@ -509,7 +509,7 @@
       <label><span data-i18n="f_completed"></span> <input name="completed_on" type="date"></label>
       <label><span data-i18n="f_rating"></span> <input name="rating" inputmode="decimal" autocomplete="off" placeholder="8,5"></label>
       <label><span data-i18n="f_hours"></span> <input name="hours" inputmode="decimal" autocomplete="off"></label>
-      <div class="full" id="platInfo" style="font-size:13px;color:var(--muted)"></div>
+      <div class="full" id="platInfo" style="font-size:13px;color:var(--muted);white-space:pre-line"></div>
       <label class="full"><span data-i18n="f_notes"></span> <textarea name="notes" rows="2" maxlength="5000"></textarea></label>
     </div>
     <div class="igdb" id="igdbBox">
@@ -557,7 +557,10 @@ const I18N = {
     search: 'Search title…', all_years: 'All years', all_platforms: 'All platforms', all_ratings: 'All ratings',
     r9: '9 and up', r8: '8 and up', r7: '7 and up', r6: '6 and up', rlow: 'Below 6', rnone: 'Not rated',
     sort_date: 'Most recent', sort_rating: 'Rating', sort_title: 'Title', sort_hours: 'Hours played',
-    check: 'To check', check_title: 'Missing cover or uncertain automatic match', no_games: 'No games.',
+    check: 'To check', check_title: 'Missing cover, uncertain automatic match, or a platform IGDB does not list for the game',
+    plat_badge: 'IGDB does not list this game on {p}', plat_owned: 'You have it on: {l}', plat_released: 'Released on (IGDB): {l}',
+    plat_mismatch: 'IGDB does not list it on {p}, only on {l}. A typo, a wrong match, or simply how you played it (emulator, backward compatibility).',
+    ttb: 'about {h} to finish', no_games: 'No games.',
     date_unknown: 'date ?', all_ach: 'All achievements ({d}/{t})', check_badge: 'IGDB match to check: open the card',
     c_new: 'To review', c_dismissed: 'Not completed', c_confirmed: 'Already in the log', all_sources: 'All sources',
     src_filter: 'Click to show only this platform (again: all)',
@@ -663,7 +666,10 @@ const I18N = {
     search: 'Cerca titolo…', all_years: 'Tutti gli anni', all_platforms: 'Tutte le piattaforme', all_ratings: 'Tutti i voti',
     r9: 'Da 9 in su', r8: 'Da 8 in su', r7: 'Da 7 in su', r6: 'Da 6 in su', rlow: 'Sotto il 6', rnone: 'Senza voto',
     sort_date: 'Più recenti', sort_rating: 'Voto', sort_title: 'Titolo', sort_hours: 'Ore giocate',
-    check: 'Da controllare', check_title: 'Copertina mancante o abbinamento automatico incerto', no_games: 'Nessun gioco.',
+    check: 'Da controllare', check_title: 'Copertina mancante, abbinamento automatico incerto, o una piattaforma su cui per IGDB il gioco non è uscito',
+    plat_badge: 'Per IGDB questo gioco non è uscito su {p}', plat_owned: "Ce l'hai su: {l}", plat_released: 'Uscito su (IGDB): {l}',
+    plat_mismatch: "Per IGDB non è uscito su {p}, solo su {l}. Un refuso, un abbinamento sbagliato, o semplicemente come l'hai giocato (emulatore, retrocompatibilità).",
+    ttb: 'circa {h} per finirlo', no_games: 'Nessun gioco.',
     date_unknown: 'data ?', all_ach: 'Tutti gli achievement ({d}/{t})', check_badge: 'Abbinamento IGDB da controllare: apri la scheda',
     c_new: 'Da valutare', c_dismissed: 'Non completati', c_confirmed: 'Già nel registro', all_sources: 'Tutte le fonti',
     src_filter: 'Clic per vedere solo questa piattaforma (di nuovo: tutte)',
@@ -785,6 +791,14 @@ const year = g => g.completed_on ? g.completed_on.slice(0, 4) : '';
 const fmtDate = d => d ? new Date(d + 'T00:00').toLocaleDateString(t('locale'), {day: 'numeric', month: 'short', year: 'numeric'}) : t('date_unknown');
 const scoreColor = v => v >= 8.5 ? 'var(--good)' : v >= 6.5 ? 'var(--mid)' : 'var(--bad)';
 const doubtful = g => !g.igdb_id || !g.cover || (!g.match_manual && g.match_score != null && g.match_score < 0.85);
+const toCheck = g => doubtful(g) || g.plat_check;   // plat_check: IGDB does not list the game on that platform
+const checkWhy = g => [doubtful(g) ? t('check_badge') : '', g.plat_check ? t('plat_badge', {p: g.platform}) : ''].filter(Boolean).join(' · ');
+// genres, developer and time to beat from IGDB, under the match in the game dialog
+const metaLine = g => {
+  const bits = [(g.genres || []).slice(0, 3).join(', '), (g.developers || []).slice(0, 2).join(', '),
+                g.ttb?.normally ? t('ttb', {h: fmtHours(g.ttb.normally)}) : ''].filter(Boolean);
+  return bits.length ? `<br><small>${esc(bits.join(' · '))}</small>` : '';
+};
 const fmtHours = h => h == null ? '' : h >= 10 ? `${Math.round(h)} h` : `${Number(h).toFixed(1).replace('.0', '')} h`;
 const playLine = g => [g.hours != null ? `⏱ ${fmtHours(g.hours)}` : '', g.ach_total ? `🏆 ${g.ach_done}/${g.ach_total}` : '']
   .filter(Boolean).join(' · ');
@@ -807,7 +821,7 @@ function platIcon(p) {   // platform name in the log -> icon
   if (s.includes('epic')) return 'epicgames';
   if (s.includes('gog')) return 'gog';
   if (s.includes('ubisoft') || s.includes('uplay')) return 'ubisoft';
-  if (/switch|\bgb[ac]?\b|game ?boy|\bs?nes\b|n64|\b[n3]ds\b|gamecube|wii/.test(s)) return 'handheld';
+  if (/switch|\bgb[ac]?\b|game ?boy|\bs?nes\b|n64|\b[n3]ds\b|gamecube|\bngc\b|wii/.test(s)) return 'handheld';
   if (s === 'pc' || s.includes('windows')) return 'monitor';
   return 'pad';
 }
@@ -873,6 +887,7 @@ async function load() {
   const keep = (sel, vals) => { const v = sel.value; sel.length = 1; vals.forEach(x => sel.add(new Option(x, x))); sel.value = vals.includes(v) ? v : ''; };
   keep($('#fYear'), years);
   keep($('#fPlat'), plats);
+  logPlats = plats;
   $('#platList').innerHTML = plats.map(p => `<option value="${esc(p)}">`).join('');
   render();
   if (scope === 'lib') libFetch(true);
@@ -883,8 +898,8 @@ function render() {
   const q = $('#q').value.trim().toLowerCase(), fy = $('#fYear').value, fp = $('#fPlat').value, fc = $('#fCheck').checked;
   const fv = $('#fVoto').value;
   const votoOk = g => !fv || (fv === 'none' ? g.rating == null : fv === 'low' ? g.rating != null && g.rating < 6 : g.rating != null && g.rating >= Number(fv));
-  $('#nCheck').textContent = `(${games.filter(doubtful).length})`;
-  let list = games.filter(g => (!fy || year(g) === fy) && (!fp || g.platform === fp) && (!fc || doubtful(g)) && votoOk(g)
+  $('#nCheck').textContent = `(${games.filter(toCheck).length})`;
+  let list = games.filter(g => (!fy || year(g) === fy) && (!fp || g.platform === fp) && (!fc || toCheck(g)) && votoOk(g)
     && (!q || g.title.toLowerCase().includes(q) || (g.igdb_name || '').toLowerCase().includes(q)));
   const s = $('#sort').value;
   if (s === 'rating') list.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
@@ -913,7 +928,7 @@ function cardHtml(g, extra = '') {
   return `<div class="card" data-id="${g.id}">
     <div class="cover" ${bg}>${g.cover ? '' : esc(name)}
       ${full(g) ? `<span class="plat" title="${esc(t('all_ach', {d: g.ach_done, t: g.ach_total}))}">${PLAT_SVG}</span>` : ''}
-      ${!extra && doubtful(g) ? `<span class="warn" title="${esc(t('check_badge'))}">?</span>` : ''}
+      ${!extra && toCheck(g) ? `<span class="warn" title="${esc(checkWhy(g))}">?</span>` : ''}
       ${g.rating != null ? `<span class="score" style="color:${scoreColor(g.rating)}">${g.rating}</span>` : ''}${extra}</div>
     <div class="meta"><div class="t" title="${esc(name)}">${esc(name)}</div>
       <div class="s"><span class="badge">${ico(platIcon(g.platform))}${esc(g.platform)}</span>${fmtDate(g.completed_on)}</div>
@@ -935,6 +950,10 @@ function openDialog(g) {
     ? t('from_plat', {s: SRC[g.plat_source] || g.plat_source, h: g.plat_hours != null ? fmtHours(g.plat_hours) : t('no_hours')})
       + (g.ach_total ? ' · ' + t('ach_n', {d: g.ach_done, t: g.ach_total}) : '') + (g.manual_hours != null ? t('manual_wins') : '')
     : '';
+  if (g?.igdb_platforms?.length) $('#platInfo').textContent += ($('#platInfo').textContent ? '\n' : '')
+    + (g.plat_check ? '⚠ ' + t('plat_mismatch', {p: g.platform, l: g.igdb_platforms.join(', ')}) : t('plat_released', {l: g.igdb_platforms.join(', ')}));
+  autoPlat = null; hintOff = false;
+  $('#platList').innerHTML = logPlats.map(p => `<option value="${esc(p)}">`).join('');
   f.notes.value = g?.notes ?? '';
   $('#btnDel').hidden = !g;
   $('#igdbBox').hidden = !cfg.igdb;
@@ -945,7 +964,7 @@ function openDialog(g) {
     $('#igdbQ').value = g.title;
     $('#igdbCur').innerHTML = g.igdb_id
       ? `${g.cover ? `<img src="${coverUrl(g)}" alt="">` : '<div class="ph"></div>'}<span>${t('igdb_matched')} <b>${esc(g.igdb_name)}</b>${g.release_year ? ` (${g.release_year})` : ''}
-         ${g.match_manual ? t('manual_pick') : doubtful(g) ? t('to_check') : t('automatic')}</span>`
+         ${g.match_manual ? t('manual_pick') : doubtful(g) ? t('to_check') : t('automatic')}${metaLine(g)}</span>`
       : `<div class="ph"></div><span>${t('not_matched')}</span>`;
     if (cfg.igdb) igdbSearch();   // alternatives already there, the current match highlighted
   }
@@ -998,6 +1017,29 @@ $('#btnCancel').onclick = () => $('#dlg').close();
 $('#btnAdd').onclick = () => openDialog(null);
 
 let pick = null, userPicked = false, lastRes = [], titleTimer = null;   // new game: the IGDB match to use
+let logPlats = [], autoPlat = null, hintOff = false, hintTimer = null;
+// New game: where you already have it (one copy, or the one with clearly more hours, is filled in) and where IGDB
+// says it came out (offered in the list). A platform typed by hand is never replaced.
+function platHint() {
+  if (editing || confirming || hintOff) return;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(async () => {
+    const f = $('#form'), title = f.elements.title.value.trim();
+    if (title.length < 2 && !pick) return;
+    const q = new URLSearchParams({title, name: pick?.name || ''});
+    if (pick) q.set('igdb_id', pick.id);
+    const h = await api('/api/platform-hint?' + q).catch(() => null);
+    if (!h || editing || confirming || hintOff) return;
+    $('#platList').innerHTML = [...new Set([...h.owned.map(o => o.platform), ...h.released, ...logPlats])]
+      .map(x => `<option value="${esc(x)}">`).join('');
+    if (!f.platform.value || f.platform.value === autoPlat) {
+      f.platform.value = autoPlat = h.suggest || '';
+    }
+    $('#platInfo').textContent = [
+      h.owned.length ? t('plat_owned', {l: h.owned.map(o => o.platform + (o.hours ? ` (${fmtHours(o.hours)})` : '')).join(', ')}) : '',
+      h.released.length ? t('plat_released', {l: h.released.join(', ')}) : ''].filter(Boolean).join('\n');
+  }, 300);
+}
 const igdbImg = (id, size = 'cover_small') => `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg`;
 function showPick() {
   if (editing) return;
@@ -1017,6 +1059,7 @@ async function igdbSearch() {
         ${r.cover_id ? `<img loading="lazy" src="${igdbImg(r.cover_id)}">` : '<span class="ph"></span>'}
         ${esc(r.name)}${r.year ? ` (${r.year})` : ''}</div>`).join('') : t('no_results');
     if (!editing && !userPicked) pick = res[0] || null;   // best ranked (title, platform, popularity)
+    if (!editing) platHint();
     if (editing) $$('#igdbRes [data-igdb]').forEach(d => d.classList.toggle('sel', Number(d.dataset.igdb) === editing.igdb_id));
     showPick();
   } catch (err) { $('#igdbRes').textContent = t('error') + err.message; }
@@ -1031,7 +1074,7 @@ function titleSearch() {   // new game: search IGDB a moment after the title (or
     igdbSearch();
   }, 600);
 }
-$('#form').elements.title.addEventListener('input', () => { userPicked = false; titleSearch(); });
+$('#form').elements.title.addEventListener('input', () => { userPicked = false; titleSearch(); platHint(); });
 $('#form').platform.addEventListener('change', titleSearch);
 $('#igdbGo').onclick = igdbSearch;
 $('#igdbQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); igdbSearch(); } });
@@ -1042,6 +1085,7 @@ $('#igdbRes').addEventListener('click', async e => {
     pick = lastRes.find(r => r.id === Number(d.dataset.igdb)) || null;
     userPicked = true;
     showPick();
+    platHint();
     return;
   }
   try {
@@ -1143,6 +1187,7 @@ async function libFetch(reset) {
 function markDone(r) {   // a game of the library that is not in the log yet: the same dialog as confirming a suggestion
   confirming = r.cand_id ? {id: r.cand_id} : null;
   openDialog(null);
+  hintOff = true;
   const f = $('#form');
   f.elements.title.value = r.title;
   f.platform.value = r.platform;
