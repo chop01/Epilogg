@@ -190,9 +190,8 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chips button { padding: 5px 12px; border-radius: 999px; font-size: 14px; }
   .chips button.on { background: var(--accent); border-color: var(--accent); color: #0d1220; font-weight: 600; }
-  .rv-hero { background: linear-gradient(135deg, #24345f, #1a1e2a 70%); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
-  .rv-hero h2 { margin: 0 0 4px; font-size: 26px; }
-  .rv-hero p { margin: 0; color: var(--muted); }
+  .rv-hero h2 { margin: 0; font-size: 44px; line-height: 1.1; }
+  .rv-hero p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
   .rv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
   .rv-tiles .tile b { font-size: 28px; }
   .rv-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
@@ -209,15 +208,23 @@
   .hbars span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hbars i { display: block; height: 14px; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 3px; }
   .hbars b { font-weight: 600; text-align: right; }
+  .hbars.genres > div { grid-template-columns: 180px 1fr 34px 56px 64px; }
+  .genres em { font-style: normal; color: var(--muted); text-align: right; white-space: nowrap; }
+  .genres .ghead { color: var(--muted); font-size: 12px; }
+  .panel .note { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
   .top { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
   .top .card { cursor: pointer; }
   .top .rank { position: absolute; bottom: 6px; left: 6px; background: rgba(10,12,16,.85); border-radius: 6px; padding: 0 7px; font-weight: 700; font-size: 13px; }
-  .hl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-  .hl .item { display: flex; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; cursor: pointer; }
-  .hl .item img, .hl .item .ph { width: 46px; height: 61px; object-fit: cover; border-radius: 5px; background: var(--panel2); flex: none; }
-  .hl .item small { color: var(--muted); display: block; font-size: 12px; }
-  .hl .item b { display: block; font-size: 14px; }
-  .hl .item span { color: var(--muted); font-size: 12px; }
+  .hbars.hours > div { grid-template-columns: 90px 1fr 60px; }
+  .rlist { display: flex; flex-direction: column; }
+  .rlist .item { display: flex; align-items: center; gap: 14px; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .rlist .item:hover { background: var(--panel); }
+  .rlist img, .rlist .ph { width: 46px; height: 61px; object-fit: cover; border-radius: 6px; background: var(--panel2); flex: none; }
+  .rlist .what { flex: 1; min-width: 0; }
+  .rlist .what b { display: block; }
+  .rlist .what span { color: var(--muted); font-size: 13px; }
+  .rlist .mark { font-size: 18px; font-weight: 700; flex: none; }
+  .more { align-self: center; margin-top: 14px; }
   .tip { position: fixed; pointer-events: none; background: #0d0f14; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; z-index: 30; max-width: 280px; display: none; }
   .tip b { display: block; }
 
@@ -276,10 +283,11 @@
     .setnav button { white-space: nowrap; }
     .pcard summary small { display: none; }
     .pcard summary::after { margin-left: auto; }
-    .rv-hero { padding: 16px; }
-    .rv-hero h2 { font-size: 21px; }
+    .rv-hero h2 { font-size: 30px; }
     .rv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .rv-row { grid-template-columns: minmax(0, 1fr); }
+    .hbars.genres > div { grid-template-columns: 110px 1fr 24px 36px; }
+    .genres > div > :nth-child(5) { display: none; }   /* hours: no room on a phone */
     .vbars { height: 120px; }
     .vbars small { font-size: 10px; }
     .top { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -647,9 +655,9 @@ const I18N = {
     rv_sub: '{n} games finished · {h} hours played', rv_none: 'No games completed in this period.',
     rv_games: 'games finished', rv_hours: 'hours played', rv_avg: 'average rating', rv_plat: 'platinum (all achievements)',
     rv_best_month: 'busiest month', rv_best_year: 'best year', rv_month_chart: 'Games finished per month', rv_year_chart: 'Games finished per year',
+    rv_played: 'Most played', rv_hours_plat: 'Hours per platform', rv_timeline: 'All completed games',
+    rv_genres: 'Genres', g_avg: 'rating', g_hours: 'hours', g_multi: 'A game with several genres counts in each.', g_missing: 'Games without a genre: {n}.',
     rv_platforms: 'Platforms', rv_ratings: 'Ratings', rv_top: 'Top rated', rv_highlights: 'Highlights',
-    hl_longest: 'Longest', hl_shortest: 'Quickest', hl_first: 'First finished', hl_last: 'Latest finished',
-    hl_oldest: 'Oldest release', hl_newest: 'Newest release', released: 'released {y}', hours_on: 'hours known for {n} of {t} games',
     bar_tip: '{n} games', and_more: '… and {n} more',
     err: {auth_required: 'Please sign in again', bad_login: 'Wrong username or password', too_many: 'Too many attempts: try again in 15 minutes',
       setup_done: 'Setup already done: sign in', user_exists: 'This username already exists', bad_password: 'The current password is wrong',
@@ -758,9 +766,9 @@ const I18N = {
     rv_sub: '{n} giochi finiti · {h} ore giocate', rv_none: 'Nessun gioco completato in questo periodo.',
     rv_games: 'giochi finiti', rv_hours: 'ore giocate', rv_avg: 'voto medio', rv_plat: 'platino (tutti gli achievement)',
     rv_best_month: 'mese più intenso', rv_best_year: 'anno migliore', rv_month_chart: 'Giochi finiti per mese', rv_year_chart: 'Giochi finiti per anno',
+    rv_played: 'I più giocati', rv_hours_plat: 'Ore per piattaforma', rv_timeline: 'Tutti i giochi completati',
+    rv_genres: 'Generi', g_avg: 'voto', g_hours: 'ore', g_multi: 'Un gioco con più generi conta in ognuno.', g_missing: 'Giochi senza genere: {n}.',
     rv_platforms: 'Piattaforme', rv_ratings: 'Voti', rv_top: 'I più votati', rv_highlights: 'In evidenza',
-    hl_longest: 'Il più lungo', hl_shortest: 'Il più breve', hl_first: 'Il primo finito', hl_last: "L'ultimo finito",
-    hl_oldest: 'Uscito da più tempo', hl_newest: 'Il più recente', released: 'uscito nel {y}', hours_on: 'ore note per {n} giochi su {t}',
     bar_tip: '{n} giochi', and_more: '… e altri {n}',
     err: {auth_required: 'Accedi di nuovo', bad_login: 'Nome utente o password sbagliati', too_many: 'Troppi tentativi: riprova tra 15 minuti',
       setup_done: 'Configurazione già fatta: accedi', user_exists: 'Questo nome utente esiste già', bad_password: 'La password attuale è sbagliata',
@@ -1014,7 +1022,7 @@ function filterBtn() {
 }
 $('#btnFilters').onclick = () => $('#btnFilters').setAttribute('aria-expanded', $('#logFilters').classList.toggle('open'));
 document.addEventListener('keydown', e => {   // cards work from the keyboard too
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[role=button]')) { e.preventDefault(); e.target.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[role=button], .item[role=button]')) { e.preventDefault(); e.target.click(); }
 });
 
 function openDialog(g) {
@@ -1304,8 +1312,14 @@ $('#libGrid').addEventListener('click', e => {
   } else if (libItems[Number(c.dataset.lib)]) markDone(libItems[Number(c.dataset.lib)]);
 });
 
+// IGDB genre names are English
+const GENRES_IT = {'Adventure': 'Avventura', 'Card & Board Game': 'Carte e da tavolo', 'Fighting': 'Picchiaduro', 'Music': 'Musicali',
+  'Pinball': 'Flipper', 'Point-and-click': 'Punta e clicca', 'Puzzle': 'Rompicapo', 'Quiz/Trivia': 'Quiz', 'Racing': 'Corse',
+  'Real Time Strategy (RTS)': 'Strategia in tempo reale', 'Role-playing (RPG)': 'Gioco di ruolo', 'Shooter': 'Sparatutto',
+  'Simulator': 'Simulazione', 'Strategy': 'Strategia', 'Tactical': 'Tattico', 'Turn-based strategy (TBS)': 'Strategia a turni'};
+
 // --- year in review --------------------------------------------------------------
-let rvYear = null;   // null = the latest year with games; 'all' = all time
+let rvYear = null, rvShown = 20;   // null = the latest year with games; 'all' = all time
 function renderReview() {
   const years = [...new Set(games.map(year).filter(Boolean))].sort().reverse();
   if (rvYear === null) rvYear = years.includes(String(new Date().getFullYear())) ? String(new Date().getFullYear()) : (years[0] || 'all');
@@ -1342,6 +1356,18 @@ function renderReview() {
   const hbarsPlat = `<div class="hbars">${shownPlat.map(([p, gs]) => `<div data-tip="<b>${esc(p)} · ${t('bar_tip', {n: gs.length})}</b>${tipList(gs)}">
       <span>${esc(p)}</span><i style="width:${gs.length / pmax * 100}%"></i><b>${gs.length}</b></div>`).join('')}</div>`;
 
+  // per genre (from IGDB): a game counts in each of its genres
+  const byGenre = Object.entries(list.reduce((a, g) => ((g.genres || []).forEach(x => (a[x] = a[x] || []).push(g)), a), {}))
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const noGenre = list.filter(g => !(g.genres || []).length).length;
+  const genreName = x => (lang === 'it' && GENRES_IT[x]) || x;
+  const gmax = byGenre.length ? byGenre[0][1].length : 1;
+  const genres = !byGenre.length ? '' : `<div class="panel"><h3>${t('rv_genres')}</h3><div class="hbars genres">
+      <div class="ghead"><span></span><span></span><em></em><em>${t('g_avg')}</em><em>${t('g_hours')}</em></div>
+      ${byGenre.map(([x, gs]) => `<div data-tip="<b>${esc(genreName(x))} · ${t('bar_tip', {n: gs.length})}</b>${tipList(gs)}">
+        <span title="${esc(genreName(x))}">${esc(genreName(x))}</span><i style="width:${gs.length / gmax * 100}%"></i><b>${gs.length}</b><em>${avg(gs)}</em><em>${nf(Math.round(gs.reduce((a, g) => a + (g.hours || 0), 0)))} h</em></div>`).join('')}
+    </div><p class="note">${t('g_multi')}${noGenre ? ' ' + t('g_missing', {n: noGenre}) : ''}</p></div>`;
+
   const rated = list.filter(g => g.rating != null);
   const rb = [10, 9, 8, 7, 6].map(v => ({label: v === 10 ? '10' : `${v}–${v + .5}`, games: rated.filter(g => v === 10 ? g.rating === 10 : g.rating >= v && g.rating < v + 1)}));
   const low = rated.filter(g => g.rating < 6);
@@ -1351,17 +1377,19 @@ function renderReview() {
       <span>${b.label}</span><i style="width:${b.games.length / rmax * 100}%"></i><b>${b.games.length}</b></div>`).join('')}</div>`;
 
   const top = rated.slice().sort((a, b) => b.rating - a.rating || (b.hours ?? 0) - (a.hours ?? 0)).slice(0, all ? 10 : 5);
-  const byDate = list.filter(g => g.completed_on).sort((a, b) => a.completed_on.localeCompare(b.completed_on));
-  const byHours = withH.slice().sort((a, b) => b.hours - a.hours);
-  const byRel = list.filter(g => g.release_year).sort((a, b) => a.release_year - b.release_year);
-  const hl = [
-    [t('hl_longest'), byHours[0], g => fmtHours(g.hours)],
-    [t('hl_shortest'), byHours.length > 1 ? byHours[byHours.length - 1] : null, g => fmtHours(g.hours)],
-    [t('hl_first'), all ? null : byDate[0], g => fmtDate(g.completed_on)],
-    [t('hl_last'), all ? null : byDate[byDate.length - 1], g => fmtDate(g.completed_on)],
-    [t('hl_oldest'), byRel[0], g => t('released', {y: g.release_year})],
-    [t('hl_newest'), byRel.length > 1 ? byRel[byRel.length - 1] : null, g => t('released', {y: g.release_year})],
-  ].filter(x => x[1]);
+  const played = withH.filter(g => g.hours > 0).sort((a, b) => b.hours - a.hours).slice(0, 5);
+  // hours per platform
+  const hoursBy = byPlat.map(([p, gs]) => [p, gs, gs.reduce((a, g) => a + (g.hours || 0), 0)])
+    .filter(x => x[2] > 0).sort((a, b) => b[2] - a[2]);
+  const hmax = hoursBy.length ? hoursBy[0][2] : 1;
+  const hbarsHours = `<div class="hbars hours">${hoursBy.map(([p, gs, h]) => `<div data-tip="<b>${esc(p)} · ${nf(Math.round(h))} h</b>${tipList(gs)}">
+      <span>${esc(p)}</span><i style="width:${h / hmax * 100}%"></i><b>${nf(Math.round(h))} h</b></div>`).join('')}</div>`;
+  // every game of the period, newest first (undated last)
+  const timeline = list.slice().sort((a, b) => (b.completed_on || '').localeCompare(a.completed_on || ''));
+  const rows = timeline.slice(0, rvShown).map(g => `<div class="item" data-id="${g.id}" role="button" tabindex="0">
+      ${g.cover ? `<img loading="lazy" src="${coverUrl(g)}" alt="">` : '<span class="ph"></span>'}
+      <div class="what"><b>${esc(g.igdb_name || g.title)}</b><span>${[fmtDate(g.completed_on), esc(g.platform), playLine(g)].filter(Boolean).join(' · ')}</span></div>
+      ${g.rating != null ? `<span class="mark" style="color:${scoreColor(g.rating)}">${decStr(g.rating)}</span>` : ''}</div>`).join('');
 
   $('#rv').innerHTML = chips + `
     <div class="rv-hero"><h2>${all ? t('rv_title_all') : t('rv_title_year', {y: rvYear})}</h2>
@@ -1375,17 +1403,20 @@ function renderReview() {
     </div>
     <div class="panel"><h3>${t(all ? 'rv_year_chart' : 'rv_month_chart')}</h3>${vbars}</div>
     ${top.length ? `<div><h3 style="margin:0 0 10px;font-size:15px">${t('rv_top')}</h3><div class="top">${top.map((g, i) => cardHtml(g, `<span class="rank">#${i + 1}</span>`)).join('')}</div></div>` : ''}
+    ${genres}
     <div class="rv-row">
       <div class="panel"><h3>${t('rv_platforms')}</h3>${hbarsPlat}</div>
+      ${hoursBy.length ? `<div class="panel"><h3>${t('rv_hours_plat')}</h3>${hbarsHours}</div>` : ''}
       ${rated.length ? `<div class="panel"><h3>${t('rv_ratings')}</h3>${hbarsRate}</div>` : ''}
     </div>
-    ${hl.length ? `<div><h3 style="margin:0 0 10px;font-size:15px">${t('rv_highlights')}</h3><div class="hl">${hl.map(([lbl, g, f]) => `
-      <div class="item" data-id="${g.id}">${g.cover ? `<img src="${coverUrl(g)}" alt="">` : '<span class="ph"></span>'}
-        <div><small>${lbl}</small><b>${esc(g.igdb_name || g.title)}</b><span>${f(g)} · ${esc(g.platform)}</span></div></div>`).join('')}</div></div>` : ''}`;
+    ${played.length ? `<div><h3 style="margin:0 0 10px;font-size:15px">${t('rv_played')}</h3><div class="top">${played.map((g, i) => cardHtml(g, `<span class="rank">#${i + 1}</span>`)).join('')}</div></div>` : ''}
+    <div><h3 style="margin:0 0 4px;font-size:15px">${t('rv_timeline')}</h3><div class="rlist">${rows}</div></div>
+    ${timeline.length > rvShown ? `<button type="button" class="more" data-more>${t('show_more')}</button>` : ''}`;
 }
 $('#rv').addEventListener('click', e => {
   const b = e.target.closest('[data-rv]');
-  if (b) { rvYear = b.dataset.rv; renderReview(); }
+  if (b) { rvYear = b.dataset.rv; rvShown = 20; renderReview(); }
+  if (e.target.closest('[data-more]')) { rvShown += 20; renderReview(); }
 });
 // bar tooltips (on tap too)
 const tip = $('#tip');
