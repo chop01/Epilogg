@@ -885,10 +885,11 @@ LIBRARY_SOURCES = ("steam", "epic", "gog", "ubisoft", "psn")   # the others (Xbo
 
 @app.get("/api/library")
 def library_search(request: Request, q: str = "", platform: str = "", state: str = "", sort: str = "activity",
-                   offset: int = 0, limit: int = 60):
+                   offset: int = 0, limit: int = 60, year: str = ""):
     """The whole library, one result per copy: platform, how it was obtained, and whether it was started or
     completed. Without q it lists everything. Played games from platforms without a library list and games only
-    in the log are included too. sort: activity (last played / last achievement) | title | hours."""
+    in the log are included too. sort: activity (last played / last achievement) | title | hours.
+    years counts the results by year of that activity (before the year filter), no_date those without one."""
     u = uid(request)
     words = norm(q).split()
     offset, limit = max(0, offset), min(max(1, limit), 200)
@@ -961,6 +962,14 @@ def library_search(request: Request, q: str = "", platform: str = "", state: str
         results = [r for r in results if r["platform"] == platform]
     if state in ("completed", "started", "not_started"):
         results = [r for r in results if r["state"] == state]
+    years, no_date = {}, 0
+    for r in results:
+        if y := str(r["activity"] or "")[:4]:
+            years[y] = years.get(y, 0) + 1
+        else:
+            no_date += 1
+    if year:
+        results = [r for r in results if str(r["activity"] or "").startswith(year)]
     # each pass keeps the order of the previous one for equal keys: title, then the chosen order, then relevance
     results.sort(key=lambda r: (norm(r["title"]), r["platform"]))
     if sort == "hours":
@@ -971,6 +980,7 @@ def library_search(request: Request, q: str = "", platform: str = "", state: str
         q_norm = " ".join(words)
         results.sort(key=lambda r: 0 if norm(r["title"]) == q_norm else 1 if norm(r["title"]).startswith(q_norm) else 2)
     return {"results": results[offset:offset + limit], "total": len(results), "has_more": offset + limit < len(results),
+            "years": years, "no_date": no_date,
             "platforms": platforms,
             # played games only: the platform has no library list
             "partial": [s for s, ok in conf.items() if ok and s not in LIBRARY_SOURCES],
